@@ -14,5 +14,7 @@ COPY --from=builder /out/qchain-node /app/qchain-node
 COPY web/ /app/web/
 ENV HOST=0.0.0.0
 ENV PORT=8545
+ENV DATA_DIR=/app/data
+RUN mkdir -p /app/data
 EXPOSE 8545
 ENTRYPOINT ["/app/qchain-node", "--web", "/app/web"]

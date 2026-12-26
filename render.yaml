@@ -9,3 +9,5 @@ services:
         value: 0.0.0.0
       - key: PORT
         value: "8545"
+      - key: DATA_DIR
+        value: /app/data
