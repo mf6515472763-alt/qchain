@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#070b14" />
-  <title>QChain (QCN) v1.1.0 — Post-Quantum L1 Wallet, Mining, Staking &amp; DEX</title>
+  <title>QChain (QCN) v1.2.0 — Post-Quantum L1 Wallet, Security, KYC &amp; DEX</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,10 +13,11 @@
       <div class="brand-logo" aria-hidden="true">Q</div>
       <div>
         <div class="brand-name">QChain <span class="symbol">QCN</span></div>
-        <div class="brand-sub">NIST ML-DSA-65 · Post-Quantum L1 · v1.1.0</div>
+        <div class="brand-sub">NIST ML-DSA-65 · Post-Quantum L1 · v1.2.0</div>
       </div>
     </div>
     <div class="topbar-actions">
+      <button id="btnAccountPill" class="account-pill" title="Account &amp; Security"><span id="accountPillText">Sign In</span></button>
       <span id="connPill" class="pill pill-live"><span class="dot"></span><span id="connText">Connecting</span></span>
       <button id="btnOpenSettings" class="icon-btn" title="Node &amp; Wallet Settings" aria-label="Settings">⚙</button>
     </div>
@@ -29,6 +30,8 @@
     <button class="tab-btn" data-tab="stake" role="tab">🔒 Stake</button>
     <button class="tab-btn" data-tab="swap" role="tab">⇄ Swap DEX</button>
     <button class="tab-btn" data-tab="roadmap" role="tab">🗺 Roadmap</button>
+    <button class="tab-btn" data-tab="kyc" role="tab">🛡 KYC</button>
+    <button class="tab-btn" data-tab="security" role="tab">👤 Security</button>
     <button class="tab-btn" data-tab="explorer" role="tab">⚡ Explorer</button>
   </nav>
 
@@ -37,6 +40,10 @@
     <div id="localModeBanner" class="banner hidden">
       <span><strong>Local Node Mode:</strong> Running offline quantum wallet &amp; daily mining simulator.</span>
       <button id="btnBannerConnect" class="btn-link">Connect Live Node →</button>
+    </div>
+    <div id="kycTopBanner" class="banner kyc-banner hidden">
+      <span id="kycTopBannerText"><strong>KYC Verification:</strong> Verify your identity to unlock full mainnet &amp; transfer privileges.</span>
+      <button id="btnBannerOpenKyc" class="btn-link">Verify Now →</button>
     </div>
 
     <!-- ==================== TAB 1: DAILY MOBILE MINING ==================== -->
@@ -182,7 +189,11 @@
       <div class="card wallet-summary">
         <div class="wallet-top">
           <div>
-            <span class="badge badge-cyan">NIST FIPS 204 · ML-DSA-65 Quantum Wallet</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <span class="badge badge-cyan">NIST FIPS 204 · ML-DSA-65 Quantum Wallet</span>
+              <span id="walletBoundBadge" class="badge badge-purple hidden">🔒 1-Account · 1-Wallet Bound</span>
+              <span id="walletKycBadge" class="badge badge-gold hidden">KYC: Unverified</span>
+            </div>
             <div class="wallet-balance-row">
               <span id="walletBalance" class="big-balance">0.0000</span>
               <span class="big-unit">QCN</span>
@@ -621,6 +632,199 @@
         </div>
       </div>
     </section>
+
+    <!-- ==================== TAB 7: KYC VERIFICATION ==================== -->
+    <section id="tab-kyc" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Identity Verification (KYC)</h2>
+            <p class="muted">1-Account = 1-Quantum Wallet · Verified accounts receive the KYC badge and full transfer, mining &amp; staking privileges</p>
+          </div>
+          <div class="btn-row">
+            <span id="kycStatusBadge" class="badge badge-gold">Unverified</span>
+            <button id="btnOpenAdminKyc" class="btn btn-ghost btn-sm">⚙ Admin KYC Review</button>
+          </div>
+        </div>
+
+        <div id="kycStatusBox" class="kyc-status-card">
+          <div>
+            <strong id="kycStatusTitle">Not Yet Submitted</strong>
+            <div id="kycStatusSub" class="muted" style="font-size:13px;margin-top:4px;">Submit your government ID and a clear selfie below for verification.</div>
+          </div>
+          <div id="kycStatusMeta" class="muted" style="font-size:12px;"></div>
+        </div>
+
+        <form id="kycForm" class="form-stack">
+          <div class="field-row">
+            <label class="field">
+              <span>Full Legal Name (as on ID)</span>
+              <input id="kycLegalName" type="text" placeholder="Muhammad Faheem" required />
+            </label>
+            <label class="field">
+              <span>Country / Region</span>
+              <input id="kycCountry" type="text" placeholder="Pakistan" required />
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>ID Document Type</span>
+              <select id="kycIdType" required>
+                <option value="CNIC">CNIC</option>
+                <option value="Passport">Passport</option>
+                <option value="National ID">National ID</option>
+                <option value="Driver's License">Driver's License</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>ID Document Number</span>
+              <input id="kycIdNumber" type="text" placeholder="35202-1234567-1" required autocomplete="off" />
+            </label>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="upload-box">
+              <span class="label">1. Government ID Front Photo (JPEG/PNG, max 3MB)</span>
+              <input id="kycIdFrontFile" type="file" accept="image/jpeg,image/png" capture="environment" />
+              <img id="kycIdFrontPreview" class="upload-preview hidden" alt="ID Front Preview" />
+            </div>
+            <div class="upload-box">
+              <span class="label">2. Live Selfie Photo (JPEG/PNG, max 3MB)</span>
+              <input id="kycSelfieFile" type="file" accept="image/jpeg,image/png" capture="user" />
+              <img id="kycSelfiePreview" class="upload-preview hidden" alt="Selfie Preview" />
+            </div>
+          </div>
+
+          <button id="btnSubmitKyc" type="submit" class="btn btn-primary">🛡 Submit KYC for Verification</button>
+          <div id="kycFormStatus" class="status-msg"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 8: SECURITY & PROFILE ==================== -->
+    <section id="tab-security" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Personal Details &amp; Verification</h2>
+              <p class="muted">Manage your QChain account identity</p>
+            </div>
+            <span id="secVerifyBadge" class="badge badge-gold">Pending Verification</span>
+          </div>
+
+          <div id="secUnverifiedBar" class="dev-code-box hidden">
+            <div>
+              <strong style="font-size:13px;">Verify your 6-digit security code</strong>
+              <div class="muted" style="font-size:12px;">Complete email &amp; phone verification to secure your account.</div>
+            </div>
+            <button id="btnSecOpenVerify" type="button" class="btn btn-primary btn-sm">Verify Now</button>
+          </div>
+
+          <form id="profileForm" class="form-stack">
+            <label class="field">
+              <span>Full Name</span>
+              <input id="profFullName" type="text" required />
+            </label>
+            <label class="field">
+              <span>Email Address (Unique Account ID)</span>
+              <input id="profEmail" type="email" disabled />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Phone Number</span>
+                <input id="profPhone" type="tel" required />
+              </label>
+              <label class="field">
+                <span>Country</span>
+                <input id="profCountry" type="text" required />
+              </label>
+            </div>
+            <label class="field">
+              <span>Date of Birth</span>
+              <input id="profDob" type="date" required />
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Save Personal Details</button>
+            <div id="profileStatusMsg" class="status-msg"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>1-Wallet Quantum Key Vault</h2>
+              <p class="muted">AES-256-GCM encrypted at rest · Password required to export</p>
+            </div>
+            <span class="badge badge-purple">🔒 1 Account = 1 Wallet</span>
+          </div>
+
+          <div class="lock-note" style="margin-bottom:12px;">
+            Your account is permanently bound to <strong>1 unique NIST ML-DSA-65 post-quantum wallet</strong>. Creating extra wallets on the same account is blocked to protect KYC integrity and fair mining.
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <span class="label">Bound Quantum Address</span>
+            <code id="secBoundAddr" class="addr-code" style="display:block;margin-top:4px;">—</code>
+          </div>
+
+          <form id="exportKeyForm" class="form-stack">
+            <label class="field">
+              <span>Re-enter Current Password to Reveal / Export Private Key</span>
+              <input id="exportKeyPassword" type="password" placeholder="Enter your account password" required />
+            </label>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-accent btn-sm">🔑 Reveal Quantum Private Key</button>
+              <button id="btnDownloadBackup" type="button" class="btn btn-ghost btn-sm hidden">⬇ Download JSON Backup</button>
+            </div>
+            <div id="exportKeyStatus" class="status-msg"></div>
+            <textarea id="exportKeyOutput" class="hidden" rows="4" readonly></textarea>
+          </form>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Change Password</h2>
+              <p class="muted">Re-encrypts your bound quantum wallet key with your new password</p>
+            </div>
+          </div>
+          <form id="changePassForm" class="form-stack">
+            <label class="field">
+              <span>Current Password</span>
+              <input id="cpCurrent" type="password" required />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>New Password (min 8 chars)</span>
+                <input id="cpNew" type="password" minlength="8" required />
+              </label>
+              <label class="field">
+                <span>Confirm New Password</span>
+                <input id="cpConfirm" type="password" minlength="8" required />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+            <div id="cpStatusMsg" class="status-msg"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Session &amp; Device Security</h2>
+              <p class="muted">HMAC-SHA256 signed 30-day session · Rate-limited login protection</p>
+            </div>
+          </div>
+          <p class="muted" style="font-size:13px;line-height:1.5;margin-bottom:14px;">
+            Signing out immediately revokes your active session token on the QChain node and clears your local wallet key from this device.
+          </p>
+          <button id="btnSignOut" type="button" class="btn btn-ghost" style="border-color:rgba(255,82,82,0.45);color:#ff6b6b;">⎋ Sign Out of QChain Wallet</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Mobile Bottom Navigation -->
@@ -630,6 +834,8 @@
     <button class="bnav-btn" data-tab="stake"><span>🔒</span><small>Stake</small></button>
     <button class="bnav-btn" data-tab="swap"><span>⇄</span><small>Swap</small></button>
     <button class="bnav-btn" data-tab="roadmap"><span>🗺</span><small>Map</small></button>
+    <button class="bnav-btn" data-tab="kyc"><span>🛡</span><small>KYC</small></button>
+    <button class="bnav-btn" data-tab="security"><span>👤</span><small>Security</small></button>
     <button class="bnav-btn" data-tab="explorer"><span>⚡</span><small>Explore</small></button>
   </nav>
 
@@ -669,6 +875,130 @@
           <button id="btnKeyModalCopy" class="btn btn-ghost btn-sm hidden">Copy Key</button>
         </div>
         <div id="keyModalStatus" class="status-msg"></div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== AUTH GATE (SIGN IN / REGISTER / 6-DIGIT VERIFY) ==================== -->
+  <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-label="QChain Account Security">
+    <div class="auth-card">
+      <div class="brand" style="justify-content:center;margin-bottom:6px;">
+        <div class="brand-logo" aria-hidden="true">Q</div>
+        <div>
+          <div class="brand-name">QChain <span class="symbol">QCN</span></div>
+          <div class="brand-sub">v1.2.0 · Post-Quantum Security · 1 Account = 1 Wallet</div>
+        </div>
+      </div>
+
+      <div id="authModeTabs" class="auth-tabs">
+        <button id="btnAuthTabLogin" type="button" class="auth-tab active">Sign In</button>
+        <button id="btnAuthTabRegister" type="button" class="auth-tab">Create Account</button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="loginForm" class="form-stack">
+        <label class="field">
+          <span>Email or Phone Number</span>
+          <input id="loginIdentifier" type="text" placeholder="you@example.com or +923001234567" required autocomplete="username" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="loginPassword" type="password" placeholder="Enter your password" required autocomplete="current-password" />
+        </label>
+        <button id="btnLoginSubmit" type="submit" class="btn btn-primary">🔐 Sign In &amp; Unlock Quantum Wallet</button>
+        <div id="loginStatusMsg" class="status-msg"></div>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" class="form-stack hidden">
+        <label class="field">
+          <span>Full Name</span>
+          <input id="regFullName" type="text" placeholder="Muhammad Faheem" required />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Email Address</span>
+            <input id="regEmail" type="email" placeholder="you@example.com" required autocomplete="email" />
+          </label>
+          <label class="field">
+            <span>Phone Number</span>
+            <input id="regPhone" type="tel" placeholder="+923001234567" required autocomplete="tel" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Country</span>
+            <input id="regCountry" type="text" placeholder="Pakistan" required />
+          </label>
+          <label class="field">
+            <span>Date of Birth</span>
+            <input id="regDob" type="date" required />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Password (min 8 chars)</span>
+            <input id="regPassword" type="password" minlength="8" placeholder="••••••••" required autocomplete="new-password" />
+          </label>
+          <label class="field">
+            <span>Confirm Password</span>
+            <input id="regConfirmPassword" type="password" minlength="8" placeholder="••••••••" required autocomplete="new-password" />
+          </label>
+        </div>
+        <div class="lock-note">
+          🔒 Automatically creates &amp; binds <strong>1 unique NIST ML-DSA-65 wallet</strong> encrypted with your password.
+        </div>
+        <button id="btnRegisterSubmit" type="submit" class="btn btn-primary">🚀 Create Account &amp; Bind Quantum Wallet</button>
+        <div id="registerStatusMsg" class="status-msg"></div>
+      </form>
+
+      <!-- 6-DIGIT VERIFICATION STEP -->
+      <div id="verifyStep" class="form-stack hidden">
+        <h2 style="text-align:center;margin:4px 0;">6-Digit Security Verification</h2>
+        <p id="verifyDesc" class="muted" style="text-align:center;font-size:13px;">Enter the 6-digit verification code to activate your email &amp; phone.</p>
+
+        <div id="devCodeBanner" class="dev-code-box hidden">
+          <div>
+            <div style="font-size:11px;font-weight:800;color:var(--cyan);text-transform:uppercase;">Instant Verification Code (Testnet Mode)</div>
+            <div id="devCodeValue" class="dev-code-val">000000</div>
+          </div>
+          <button id="btnFillDevCode" type="button" class="btn btn-primary btn-sm">Auto-Fill</button>
+        </div>
+
+        <form id="verifyCodeForm" class="form-stack">
+          <label class="field">
+            <span>6-Digit Verification Code</span>
+            <input id="verifyCodeInput" class="otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required />
+          </label>
+          <button id="btnVerifySubmit" type="submit" class="btn btn-primary">✓ Verify &amp; Enter Wallet</button>
+          <div class="btn-row" style="justify-content:space-between;">
+            <button id="btnResendCode" type="button" class="btn btn-ghost btn-sm">↻ Resend Code</button>
+            <button id="btnSkipVerify" type="button" class="btn btn-ghost btn-sm">Continue to Wallet →</button>
+          </div>
+          <div id="verifyStatusMsg" class="status-msg"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN KYC REVIEW MODAL ==================== -->
+  <div id="adminKycModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-wide">
+      <div class="card-head">
+        <div>
+          <h2>Admin KYC Review Console</h2>
+          <p class="muted">Approve or reject pending user KYC submissions</p>
+        </div>
+        <button id="btnCloseAdminKyc" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="form-stack">
+        <div class="ref-apply-row" style="margin-top:0;">
+          <input id="adminKeyInput" type="password" placeholder="Enter Admin Key (X-Admin-Key)" style="text-transform:none;" />
+          <button id="btnLoadAdminKyc" type="button" class="btn btn-primary btn-sm">Load Queue</button>
+        </div>
+        <div id="adminKycStatus" class="status-msg"></div>
+        <div id="adminKycList"></div>
       </div>
     </div>
   </div>

@@ -2,6 +2,14 @@
   const LS_WALLET = "qchain_wallet_v2";
   const LS_NODE_URL = "qchain_node_url_v2";
   const LS_LOCAL_STATE = "qchain_local_state_v3";
+  const LS_AUTH_TOKEN = "qchain_auth_token_v1";
+  const LS_AUTH_USER = "qchain_auth_user_v1";
+  let authToken = localStorage.getItem(LS_AUTH_TOKEN) || "";
+  let authUser = null;
+  let kycStatus = { status: "unverified" };
+  let kycIdFrontData = "";
+  let kycSelfieData = "";
+  let lastExportedBackupJson = "";
   const RING_CIRCUMFERENCE = 2 * Math.PI * 94; // 590.62
 
   let wallet = null;
@@ -43,9 +51,13 @@
   async function apiFetch(path, opts = {}) {
     const base = apiBase();
     if (base === null) throw new Error("OFFLINE_LOCAL_MODE");
+    const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+    if (authToken && !headers.Authorization) {
+      headers.Authorization = "Bearer " + authToken;
+    }
     const res = await fetch(base + path, {
       ...opts,
-      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+      headers,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
@@ -1132,6 +1144,10 @@
   });
 
   $("btnNewWallet").addEventListener("click", () => {
+    if (authUser) {
+      setStatus("sendStatusMsg", "🔒 1 Account = 1 Wallet policy: your account is permanently bound to this quantum wallet.", false);
+      return;
+    }
     if (confirm("Create a brand-new quantum wallet? Make sure you backed up your current private key first.")) {
       createNewWallet();
     }
@@ -1140,6 +1156,11 @@
   // Key Import / Backup Modal
   let keyModalMode = "backup";
   $("btnBackupWallet").addEventListener("click", () => {
+    if (authUser) {
+      switchTab("security");
+      $("exportKeyPassword").focus();
+      return;
+    }
     if (!wallet) return;
     keyModalMode = "backup";
     $("keyModalTitle").textContent = "Backup ML-DSA-65 Private Key";
@@ -1153,6 +1174,10 @@
   });
 
   $("btnImportWallet").addEventListener("click", () => {
+    if (authUser) {
+      setStatus("sendStatusMsg", "🔒 1 Account = 1 Wallet policy: cannot switch wallets while signed in.", false);
+      return;
+    }
     keyModalMode = "import";
     $("keyModalTitle").textContent = "Import ML-DSA-65 Private Key";
     $("keyModalDesc").textContent = "Paste your QChain ML-DSA-65 privateKeyHex to restore your wallet.";
@@ -1243,6 +1268,605 @@
   $("btnRefreshLeaderboard").addEventListener("click", refreshMining);
   $("btnRefreshWallet").addEventListener("click", refreshWallet);
 
+
+  // ==================== v1.2.0: AUTH, 1-WALLET LOCK, PROFILE & KYC ====================
+  function showAuthGate(mode = "login") {
+    $("authGate").classList.remove("hidden");
+    $("verifyStep").classList.add("hidden");
+    $("authModeTabs").classList.remove("hidden");
+    if (mode === "register") {
+      $("btnAuthTabRegister").classList.add("active");
+      $("btnAuthTabLogin").classList.remove("active");
+      $("registerForm").classList.remove("hidden");
+      $("loginForm").classList.add("hidden");
+    } else if (mode === "verify") {
+      $("authModeTabs").classList.add("hidden");
+      $("loginForm").classList.add("hidden");
+      $("registerForm").classList.add("hidden");
+      $("verifyStep").classList.remove("hidden");
+    } else {
+      $("btnAuthTabLogin").classList.add("active");
+      $("btnAuthTabRegister").classList.remove("active");
+      $("loginForm").classList.remove("hidden");
+      $("registerForm").classList.add("hidden");
+    }
+  }
+
+  function hideAuthGate() {
+    $("authGate").classList.add("hidden");
+  }
+
+  function showDevCodeBanner(code, note) {
+    if (note) $("verifyDesc").textContent = note;
+    if (code) {
+      $("devCodeValue").textContent = code;
+      $("devCodeBanner").classList.remove("hidden");
+    } else {
+      $("devCodeBanner").classList.add("hidden");
+    }
+  }
+
+  function applyAuthSession(token, user, boundWallet) {
+    if (token) {
+      authToken = token;
+      localStorage.setItem(LS_AUTH_TOKEN, token);
+    }
+    if (user) {
+      authUser = user;
+      localStorage.setItem(LS_AUTH_USER, JSON.stringify(user));
+    }
+    if (boundWallet && boundWallet.address && boundWallet.privateKeyHex) {
+      wallet = boundWallet;
+      localStorage.setItem(LS_WALLET, JSON.stringify(wallet));
+      renderWalletIdentity();
+    }
+    renderAuthUI();
+  }
+
+  function clearAuthSession() {
+    authToken = "";
+    authUser = null;
+    kycStatus = { status: "unverified" };
+    wallet = null;
+    localStorage.removeItem(LS_AUTH_TOKEN);
+    localStorage.removeItem(LS_AUTH_USER);
+    localStorage.removeItem(LS_WALLET);
+    renderAuthUI();
+  }
+
+  function renderAuthUI() {
+    const pill = $("accountPillText");
+    const boundBadge = $("walletBoundBadge");
+    const wKycBadge = $("walletKycBadge");
+    const topBanner = $("kycTopBanner");
+
+    if (!authUser) {
+      pill.textContent = "Sign In";
+      boundBadge.classList.add("hidden");
+      wKycBadge.classList.add("hidden");
+      topBanner.classList.add("hidden");
+      $("btnNewWallet").classList.remove("hidden");
+      $("btnImportWallet").classList.remove("hidden");
+      return;
+    }
+
+    const firstName = (authUser.fullName || authUser.email || "Account").split(" ")[0];
+    const kyc = (kycStatus && kycStatus.status) || authUser.kycStatus || "unverified";
+    const kycIcon = kyc === "verified" ? "✓" : kyc === "pending" ? "⏳" : "!";
+    pill.textContent = firstName + " · KYC " + kycIcon;
+
+    // 1-Wallet lock in Wallet tab
+    boundBadge.classList.remove("hidden");
+    $("btnNewWallet").classList.add("hidden");
+    $("btnImportWallet").classList.add("hidden");
+
+    // Wallet KYC badge
+    wKycBadge.classList.remove("hidden");
+    if (kyc === "verified") {
+      wKycBadge.textContent = "✓ KYC Verified · Full Privileges";
+      wKycBadge.className = "badge badge-green";
+      topBanner.classList.add("hidden");
+    } else if (kyc === "pending") {
+      wKycBadge.textContent = "⏳ KYC Pending Review";
+      wKycBadge.className = "badge badge-gold";
+      topBanner.className = "banner kyc-banner";
+      $("kycTopBannerText").innerHTML = "<strong>KYC Pending Review:</strong> Your ID &amp; selfie are queued for admin approval. You can still mine &amp; explore on testnet.";
+      $("btnBannerOpenKyc").textContent = "View Status →";
+    } else if (kyc === "rejected") {
+      wKycBadge.textContent = "✕ KYC Rejected";
+      wKycBadge.className = "badge badge-red";
+      topBanner.className = "banner kyc-banner";
+      $("kycTopBannerText").innerHTML = "<strong>KYC Rejected:</strong> " + escapeHtml((kycStatus && kycStatus.rejectionReason) || "Please resubmit clear photos.");
+      $("btnBannerOpenKyc").textContent = "Resubmit KYC →";
+    } else {
+      wKycBadge.textContent = "KYC: Unverified";
+      wKycBadge.className = "badge badge-gold";
+      topBanner.className = "banner kyc-banner";
+      $("kycTopBannerText").innerHTML = "<strong>Complete KYC Verification:</strong> Verify your identity to unlock the Verified Badge &amp; full transfer, mining &amp; staking privileges.";
+      $("btnBannerOpenKyc").textContent = "Verify Now →";
+    }
+
+    // Security & Profile fields
+    $("profFullName").value = authUser.fullName || "";
+    $("profEmail").value = authUser.email || "";
+    $("profPhone").value = authUser.phone || "";
+    $("profCountry").value = authUser.country || "";
+    $("profDob").value = authUser.dateOfBirth || "";
+    $("secBoundAddr").textContent = authUser.walletAddress || (wallet && wallet.address) || "—";
+
+    if (authUser.emailVerified) {
+      $("secVerifyBadge").textContent = "✓ Email & Phone Verified";
+      $("secVerifyBadge").className = "badge badge-green";
+      $("secUnverifiedBar").classList.add("hidden");
+    } else {
+      $("secVerifyBadge").textContent = "Pending 6-Digit Verification";
+      $("secVerifyBadge").className = "badge badge-gold";
+      $("secUnverifiedBar").classList.remove("hidden");
+    }
+
+    // Prefill KYC form if blank
+    if (!$("kycLegalName").value) $("kycLegalName").value = authUser.fullName || "";
+    if (!$("kycCountry").value) $("kycCountry").value = authUser.country || "";
+
+    renderKycStatusUI();
+  }
+
+  function renderKycStatusUI() {
+    const st = (kycStatus && kycStatus.status) || (authUser && authUser.kycStatus) || "unverified";
+    const badge = $("kycStatusBadge");
+    const title = $("kycStatusTitle");
+    const sub = $("kycStatusSub");
+    const meta = $("kycStatusMeta");
+
+    if (st === "verified") {
+      badge.textContent = "✓ KYC Verified";
+      badge.className = "badge badge-green";
+      title.textContent = "Identity Verified";
+      sub.textContent = "Your 1-account, 1-quantum-wallet identity is verified with full transfer, mining & staking privileges.";
+    } else if (st === "pending") {
+      badge.textContent = "⏳ Pending Review";
+      badge.className = "badge badge-gold";
+      title.textContent = "KYC Submitted · Awaiting Admin Review";
+      sub.textContent = "Your government ID and selfie have been received and are awaiting approval.";
+    } else if (st === "rejected") {
+      badge.textContent = "✕ Rejected";
+      badge.className = "badge badge-red";
+      title.textContent = "KYC Rejected — Resubmission Required";
+      sub.textContent = (kycStatus && kycStatus.rejectionReason) || "Please upload clear ID and selfie photos and resubmit.";
+    } else {
+      badge.textContent = "Unverified";
+      badge.className = "badge badge-gold";
+      title.textContent = "Not Yet Submitted";
+      sub.textContent = "Submit your government ID and a clear selfie below for verification.";
+    }
+
+    const parts = [];
+    if (kycStatus && kycStatus.idType) parts.push(kycStatus.idType + " " + (kycStatus.idNumberMasked || ""));
+    if (kycStatus && kycStatus.submittedAt && !String(kycStatus.submittedAt).startsWith("0001")) {
+      parts.push("Submitted: " + new Date(kycStatus.submittedAt).toLocaleString());
+    }
+    meta.textContent = parts.join(" · ");
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  async function refreshAuthSession() {
+    if (!wallet) {
+      try {
+        const savedW = JSON.parse(localStorage.getItem(LS_WALLET) || "null");
+        if (savedW && savedW.address && savedW.privateKeyHex) wallet = savedW;
+      } catch {}
+    }
+    if (!authToken) {
+      showAuthGate("login");
+      return false;
+    }
+    try {
+      const me = await apiFetch("/api/auth/me");
+      authUser = me.user;
+      kycStatus = me.kyc || { status: authUser.kycStatus || "unverified" };
+      localStorage.setItem(LS_AUTH_USER, JSON.stringify(authUser));
+      renderAuthUI();
+      // Ensure local wallet matches bound address
+      if (!wallet || wallet.address !== authUser.walletAddress) {
+        // User has a valid session token but cleared local wallet private key -> prompt sign-in to decrypt bound wallet
+        showAuthGate("login");
+        setStatus("loginStatusMsg", "Please sign in with your password to unlock your bound quantum wallet.", false);
+        return false;
+      }
+      hideAuthGate();
+      return true;
+    } catch (e) {
+      if (String(e.message || "").includes("OFFLINE_LOCAL_MODE")) {
+        // Offline fallback: keep cached user if available
+        try {
+          authUser = JSON.parse(localStorage.getItem(LS_AUTH_USER) || "null");
+        } catch {}
+        renderAuthUI();
+        hideAuthGate();
+        return Boolean(authUser);
+      }
+      clearAuthSession();
+      showAuthGate("login");
+      return false;
+    }
+  }
+
+  // Image file reader with automatic canvas compression if > 2MB (keeps under 3MB server limit)
+  function readImageFileAsDataURI(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error("No file selected"));
+      if (!new RegExp("^image/(jpeg|jpg|png)$", "i").test(file.type)) {
+        return reject(new Error("Please select a JPEG or PNG image"));
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Failed to read image"));
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        if (file.size <= 1.8 * 1024 * 1024) {
+          return resolve(dataUrl);
+        }
+        const img = new Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+          const maxDim = 1400;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const scale = maxDim / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Auth Gate Tab Switching
+  $("btnAuthTabLogin").addEventListener("click", () => showAuthGate("login"));
+  $("btnAuthTabRegister").addEventListener("click", () => showAuthGate("register"));
+  $("btnAccountPill").addEventListener("click", () => {
+    if (authUser) switchTab("security");
+    else showAuthGate("login");
+  });
+  $("btnBannerOpenKyc").addEventListener("click", () => switchTab("kyc"));
+
+  // Login Form
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setStatus("loginStatusMsg", "Signing in & decrypting quantum wallet...", true);
+    try {
+      const res = await apiFetch("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          identifier: $("loginIdentifier").value.trim(),
+          password: $("loginPassword").value,
+        }),
+      });
+      applyAuthSession(res.token, res.user, res.wallet);
+      $("loginPassword").value = "";
+      const kyc = await apiFetch("/api/kyc/status").catch(() => ({ status: res.user.kycStatus || "unverified" }));
+      kycStatus = kyc;
+      renderAuthUI();
+      hideAuthGate();
+      await refreshAll();
+    } catch (err) {
+      setStatus("loginStatusMsg", err.message, false);
+    }
+  });
+
+  // Register Form
+  $("registerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = $("regPassword").value;
+    if (pw !== $("regConfirmPassword").value) {
+      setStatus("registerStatusMsg", "Passwords do not match.", false);
+      return;
+    }
+    setStatus("registerStatusMsg", "Creating account & generating NIST ML-DSA-65 wallet...", true);
+    try {
+      const res = await apiFetch("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName: $("regFullName").value.trim(),
+          email: $("regEmail").value.trim(),
+          phone: $("regPhone").value.trim(),
+          country: $("regCountry").value.trim(),
+          dateOfBirth: $("regDob").value,
+          password: pw,
+        }),
+      });
+      applyAuthSession(res.token, res.user, res.wallet);
+      kycStatus = { status: "unverified" };
+      $("regPassword").value = "";
+      $("regConfirmPassword").value = "";
+      showAuthGate("verify");
+      showDevCodeBanner(res.devVerificationCode || "", res.verificationNote || "");
+      setStatus("verifyStatusMsg", "✓ Account created & bound to " + shortAddr(res.wallet.address), true);
+      await refreshAll();
+    } catch (err) {
+      setStatus("registerStatusMsg", err.message, false);
+    }
+  });
+
+  // 6-Digit Verify Step
+  $("btnFillDevCode").addEventListener("click", () => {
+    $("verifyCodeInput").value = $("devCodeValue").textContent.trim();
+    $("verifyCodeInput").focus();
+  });
+
+  $("verifyCodeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setStatus("verifyStatusMsg", "Verifying code...", true);
+    try {
+      const res = await apiFetch("/api/auth/verify", {
+        method: "POST",
+        body: JSON.stringify({ code: $("verifyCodeInput").value.trim() }),
+      });
+      if (res.user) {
+        authUser = res.user;
+        localStorage.setItem(LS_AUTH_USER, JSON.stringify(authUser));
+      }
+      renderAuthUI();
+      $("verifyCodeInput").value = "";
+      hideAuthGate();
+      setStatus("profileStatusMsg", "✓ Email & phone verified!", true);
+    } catch (err) {
+      setStatus("verifyStatusMsg", err.message, false);
+    }
+  });
+
+  $("btnResendCode").addEventListener("click", async () => {
+    setStatus("verifyStatusMsg", "Generating new 6-digit code...", true);
+    try {
+      const res = await apiFetch("/api/auth/resend-code", { method: "POST", body: JSON.stringify({}) });
+      showDevCodeBanner(res.devVerificationCode || "", res.verificationNote || "");
+      setStatus("verifyStatusMsg", "✓ New verification code ready.", true);
+    } catch (err) {
+      setStatus("verifyStatusMsg", err.message, false);
+    }
+  });
+
+  $("btnSkipVerify").addEventListener("click", () => hideAuthGate());
+
+  $("btnSecOpenVerify").addEventListener("click", async () => {
+    showAuthGate("verify");
+    try {
+      const res = await apiFetch("/api/auth/resend-code", { method: "POST", body: JSON.stringify({}) });
+      showDevCodeBanner(res.devVerificationCode || "", res.verificationNote || "");
+    } catch {}
+  });
+
+  // Profile Update Form
+  $("profileForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setStatus("profileStatusMsg", "Saving profile...", true);
+    try {
+      const res = await apiFetch("/api/auth/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          fullName: $("profFullName").value.trim(),
+          phone: $("profPhone").value.trim(),
+          country: $("profCountry").value.trim(),
+          dateOfBirth: $("profDob").value,
+        }),
+      });
+      authUser = res.user;
+      localStorage.setItem(LS_AUTH_USER, JSON.stringify(authUser));
+      renderAuthUI();
+      setStatus("profileStatusMsg", "✓ Personal details saved.", true);
+    } catch (err) {
+      setStatus("profileStatusMsg", err.message, false);
+    }
+  });
+
+  // Export Bound Wallet Key (Password Protected)
+  $("exportKeyForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setStatus("exportKeyStatus", "Verifying password & decrypting ML-DSA-65 key...", true);
+    try {
+      const res = await apiFetch("/api/auth/export-key", {
+        method: "POST",
+        body: JSON.stringify({ password: $("exportKeyPassword").value }),
+      });
+      $("exportKeyPassword").value = "";
+      lastExportedBackupJson = res.backupJson || JSON.stringify(res, null, 2);
+      $("exportKeyOutput").value = res.privateKeyHex;
+      $("exportKeyOutput").classList.remove("hidden");
+      $("btnDownloadBackup").classList.remove("hidden");
+      setStatus("exportKeyStatus", "✓ Quantum private key unlocked. Keep it offline and secret.", true);
+    } catch (err) {
+      setStatus("exportKeyStatus", err.message, false);
+    }
+  });
+
+  $("btnDownloadBackup").addEventListener("click", () => {
+    if (!lastExportedBackupJson) return;
+    const blob = new Blob([lastExportedBackupJson], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "qchain-wallet-backup-" + (wallet ? wallet.address.slice(0, 12) : "key") + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // Change Password Form
+  $("changePassForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const np = $("cpNew").value;
+    if (np !== $("cpConfirm").value) {
+      setStatus("cpStatusMsg", "New passwords do not match.", false);
+      return;
+    }
+    setStatus("cpStatusMsg", "Updating password & re-encrypting wallet key...", true);
+    try {
+      const res = await apiFetch("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: $("cpCurrent").value, newPassword: np }),
+      });
+      $("cpCurrent").value = "";
+      $("cpNew").value = "";
+      $("cpConfirm").value = "";
+      setStatus("cpStatusMsg", "✓ " + (res.message || "Password updated."), true);
+    } catch (err) {
+      setStatus("cpStatusMsg", err.message, false);
+    }
+  });
+
+  // Sign Out
+  $("btnSignOut").addEventListener("click", async () => {
+    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch {}
+    clearAuthSession();
+    showAuthGate("login");
+  });
+
+  // KYC File Uploads
+  $("kycIdFrontFile").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      kycIdFrontData = await readImageFileAsDataURI(file);
+      $("kycIdFrontPreview").src = kycIdFrontData;
+      $("kycIdFrontPreview").classList.remove("hidden");
+      setStatus("kycFormStatus", "", true);
+    } catch (err) {
+      setStatus("kycFormStatus", err.message, false);
+    }
+  });
+
+  $("kycSelfieFile").addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      kycSelfieData = await readImageFileAsDataURI(file);
+      $("kycSelfiePreview").src = kycSelfieData;
+      $("kycSelfiePreview").classList.remove("hidden");
+      setStatus("kycFormStatus", "", true);
+    } catch (err) {
+      setStatus("kycFormStatus", err.message, false);
+    }
+  });
+
+  // KYC Submit Form
+  $("kycForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!kycIdFrontData || !kycSelfieData) {
+      setStatus("kycFormStatus", "Please upload both your Government ID Front photo and your Selfie photo.", false);
+      return;
+    }
+    setStatus("kycFormStatus", "Uploading encrypted KYC submission...", true);
+    try {
+      const res = await apiFetch("/api/kyc/submit", {
+        method: "POST",
+        body: JSON.stringify({
+          legalName: $("kycLegalName").value.trim(),
+          country: $("kycCountry").value.trim(),
+          idType: $("kycIdType").value,
+          idNumber: $("kycIdNumber").value.trim(),
+          idFrontImage: kycIdFrontData,
+          selfieImage: kycSelfieData,
+        }),
+      });
+      kycStatus = res.kyc || { status: "pending" };
+      if (authUser) {
+        authUser.kycStatus = kycStatus.status;
+        localStorage.setItem(LS_AUTH_USER, JSON.stringify(authUser));
+      }
+      renderAuthUI();
+      setStatus("kycFormStatus", "✓ KYC submitted! Status is now Pending Admin Review.", true);
+    } catch (err) {
+      setStatus("kycFormStatus", err.message, false);
+    }
+  });
+
+  // Admin KYC Review Modal
+  $("btnOpenAdminKyc").addEventListener("click", () => {
+    $("adminKycModal").classList.remove("hidden");
+    setStatus("adminKycStatus", "", true);
+  });
+  $("btnCloseAdminKyc").addEventListener("click", () => $("adminKycModal").classList.add("hidden"));
+
+  async function loadAdminKycQueue() {
+    const key = $("adminKeyInput").value.trim();
+    if (!key) {
+      setStatus("adminKycStatus", "Enter your Admin Key first.", false);
+      return;
+    }
+    setStatus("adminKycStatus", "Loading KYC submissions...", true);
+    try {
+      const res = await apiFetch("/api/admin/kyc", { headers: { "X-Admin-Key": key } });
+      const items = res.submissions || [];
+      setStatus("adminKycStatus", "✓ Loaded " + items.length + " KYC submission(s).", true);
+      const box = $("adminKycList");
+      if (!items.length) {
+        box.innerHTML = '<div class="empty-state">No KYC submissions yet.</div>';
+        return;
+      }
+      box.innerHTML = items.map((it) => {
+        const badgeCls = it.status === "verified" ? "badge-green" : it.status === "rejected" ? "badge-red" : "badge-gold";
+        return `<div class="admin-kyc-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>${escapeHtml(it.legalName)}</strong>
+            <span class="badge ${badgeCls}">${escapeHtml(it.status)}</span>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:4px;">
+            ${escapeHtml(it.userEmail)} · ${escapeHtml(it.userPhone)} · ${escapeHtml(it.country)}<br/>
+            ${escapeHtml(it.idType)}: <strong>${escapeHtml(it.idNumber)}</strong> · Wallet: <code>${shortAddr(it.walletAddress)}</code>
+          </div>
+          <div class="admin-kyc-imgs">
+            <img src="${it.idFrontImage}" alt="ID Front" />
+            <img src="${it.selfieImage}" alt="Selfie" />
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary btn-sm adm-approve" data-uid="${escapeHtml(it.userId)}">✓ Approve KYC</button>
+            <button type="button" class="btn btn-ghost btn-sm adm-reject" data-uid="${escapeHtml(it.userId)}" style="color:#ff6b6b;border-color:rgba(255,82,82,0.4);">✕ Reject</button>
+          </div>
+        </div>`;
+      }).join("");
+
+      box.querySelectorAll(".adm-approve").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await apiFetch("/api/admin/kyc/review", {
+              method: "POST",
+              headers: { "X-Admin-Key": key },
+              body: JSON.stringify({ userId: b.dataset.uid, action: "approve" }),
+            });
+            await loadAdminKycQueue();
+            if (authToken) await refreshAuthSession();
+          } catch (err) { setStatus("adminKycStatus", err.message, false); }
+        });
+      });
+
+      box.querySelectorAll(".adm-reject").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const reason = prompt("Rejection reason (shown to user):", "Blurry ID or selfie photo; please resubmit.") || "Document verification failed.";
+          try {
+            await apiFetch("/api/admin/kyc/review", {
+              method: "POST",
+              headers: { "X-Admin-Key": key },
+              body: JSON.stringify({ userId: b.dataset.uid, action: "reject", reason }),
+            });
+            await loadAdminKycQueue();
+            if (authToken) await refreshAuthSession();
+          } catch (err) { setStatus("adminKycStatus", err.message, false); }
+        });
+      });
+    } catch (err) {
+      setStatus("adminKycStatus", err.message, false);
+    }
+  }
+
+  $("btnLoadAdminKyc").addEventListener("click", loadAdminKycQueue);
+
   // Boot
   (async function boot() {
     // Support ?ref=QCN-XXXXXX deep link prefill
@@ -1250,8 +1874,14 @@
     if (params.get("ref")) {
       $("refCodeInput").value = params.get("ref").trim().toUpperCase();
     }
-    await ensureWallet();
-    await refreshAll();
+    const authed = await refreshAuthSession();
+    if (authed) {
+      renderWalletIdentity();
+      await refreshAll();
+    } else if (localMode) {
+      await ensureWallet();
+      await refreshAll();
+    }
     countdownTimer = setInterval(() => {
       updateMiningCountdownUI();
       tickStakeRewardsUI();
