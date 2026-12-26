@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <title>QChain (QCN) v1.1.0 — Post-Quantum L1 Wallet, Mining, Staking &amp; DEX</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">Q</div>
+      <div>
+        <div class="brand-name">QChain <span class="symbol">QCN</span></div>
+        <div class="brand-sub">NIST ML-DSA-65 · Post-Quantum L1 · v1.1.0</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="connPill" class="pill pill-live"><span class="dot"></span><span id="connText">Connecting</span></span>
+      <button id="btnOpenSettings" class="icon-btn" title="Node &amp; Wallet Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <!-- Desktop / Tablet Top Nav -->
+  <nav class="tabbar" role="tablist" aria-label="Primary Navigation">
+    <button class="tab-btn active" data-tab="mine" role="tab">⛏ Daily Mine</button>
+    <button class="tab-btn" data-tab="wallet" role="tab">◈ Wallet</button>
+    <button class="tab-btn" data-tab="stake" role="tab">🔒 Stake</button>
+    <button class="tab-btn" data-tab="swap" role="tab">⇄ Swap DEX</button>
+    <button class="tab-btn" data-tab="roadmap" role="tab">🗺 Roadmap</button>
+    <button class="tab-btn" data-tab="explorer" role="tab">⚡ Explorer</button>
+  </nav>
+
+  <main class="container">
+    <!-- Offline / Local Banner (shown in mobile offline mode) -->
+    <div id="localModeBanner" class="banner hidden">
+      <span><strong>Local Node Mode:</strong> Running offline quantum wallet &amp; daily mining simulator.</span>
+      <button id="btnBannerConnect" class="btn-link">Connect Live Node →</button>
+    </div>
+
+    <!-- ==================== TAB 1: DAILY MOBILE MINING ==================== -->
+    <section id="tab-mine" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card mine-hero">
+          <div class="card-head">
+            <div>
+              <h2>Daily Mobile Mining</h2>
+              <p class="muted">Tap once every 24 hours to mint real on-chain QCN rewards</p>
+            </div>
+            <span id="mineStreakBadge" class="badge badge-gold">🔥 Day 0 Streak · 1.0x</span>
+          </div>
+
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 220 220">
+              <defs>
+                <linearGradient id="qGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#00e5ff" />
+                  <stop offset="100%" stop-color="#7c4dff" />
+                </linearGradient>
+              </defs>
+              <circle class="ring-bg" cx="110" cy="110" r="94" />
+              <circle id="mineRingProgress" class="ring-fg" cx="110" cy="110" r="94" stroke-dasharray="590.6" stroke-dashoffset="0" />
+            </svg>
+            <div class="ring-center">
+              <div id="mineRingLabel" class="ring-label">READY TO MINE</div>
+              <div id="mineCountdown" class="ring-time">00:00:00</div>
+              <div id="mineNextReward" class="ring-reward">+10.0 QCN</div>
+            </div>
+          </div>
+
+          <button id="btnClaimMine" class="btn btn-primary btn-xl">⛏ Start Daily Mining · Claim QCN</button>
+          <div id="mineStatusMsg" class="status-msg"></div>
+
+          <div class="mini-stats">
+            <div class="mini-stat">
+              <span class="label">Daily Rate</span>
+              <strong id="mineRateVal">10.0 QCN/day</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="label">Total Mined</span>
+              <strong id="mineTotalVal">0.00 QCN</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="label">Claims</span>
+              <strong id="mineClaimsVal">0</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="label">Max Bonus</span>
+              <strong>2.0x (20 QCN)</strong>
+            </div>
+          </div>
+
+          <div class="pool-bar-wrap">
+            <div class="pool-bar-head">
+              <span>Mobile Mining Pool (40% · 400M QCN)</span>
+              <span id="minePoolRem">400,000,000 QCN left</span>
+            </div>
+            <div class="progress-track">
+              <div id="minePoolFill" class="progress-fill" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Miners Leaderboard</h2>
+              <p class="muted">Verified on-chain ML-DSA-65 mining rewards</p>
+            </div>
+            <button id="btnRefreshLeaderboard" class="btn btn-ghost btn-sm">Refresh</button>
+          </div>
+          <div class="kpi-row-3">
+            <div class="kpi-mini">
+              <span class="label">Total Miners</span>
+              <strong id="lbTotalMiners">0</strong>
+            </div>
+            <div class="kpi-mini">
+              <span class="label">Active (24h)</span>
+              <strong id="lbActiveToday">0</strong>
+            </div>
+            <div class="kpi-mini">
+              <span class="label">Total Mined</span>
+              <strong id="lbTotalMined">0 QCN</strong>
+            </div>
+          </div>
+          <div id="leaderboardList" class="list-box">
+            <div class="empty-state">Be the first miner today — tap Claim QCN!</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- REFERRAL & TEAM MINING BOOST -->
+      <div class="card referral-card">
+        <div class="card-head">
+          <div>
+            <h2>Referral &amp; Team Mining Boost</h2>
+            <p class="muted">Invite friends for +25% daily mining rate per friend (up to +200%) &amp; +5 QCN welcome bonus</p>
+          </div>
+          <span id="refBoostBadge" class="badge badge-cyan">🚀 Team Boost: +0% (1.00x)</span>
+        </div>
+
+        <div class="grid-2" style="margin-bottom: 0;">
+          <div class="ref-panel">
+            <span class="label">Your Unique Referral Code</span>
+            <div class="ref-code-row">
+              <code id="refMyCode" class="ref-code-display">QCN-......</code>
+              <button id="btnCopyRefCode" class="btn btn-primary btn-sm">📋 Copy</button>
+              <button id="btnShareRefLink" class="btn btn-ghost btn-sm">↗ Share Invite</button>
+            </div>
+            <div class="kpi-row-3" style="margin-top: 12px; margin-bottom: 0;">
+              <div class="kpi-mini">
+                <span class="label">Team Friends</span>
+                <strong id="refTeamCount">0</strong>
+              </div>
+              <div class="kpi-mini">
+                <span class="label">Active Boost</span>
+                <strong id="refBoostPct">+0%</strong>
+              </div>
+              <div class="kpi-mini">
+                <span class="label">Max Boost</span>
+                <strong>+200% (8)</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="ref-panel">
+            <span class="label">Enter a Friend's Referral Code (+5 QCN Instant Bonus)</span>
+            <form id="refApplyForm" class="ref-apply-row">
+              <input id="refCodeInput" type="text" placeholder="QCN-XXXXXX" maxlength="16" autocomplete="off" />
+              <button id="btnApplyRef" type="submit" class="btn btn-accent btn-sm">Apply +5 QCN</button>
+            </form>
+            <div id="refStatusMsg" class="status-msg"></div>
+            <div id="refAppliedNote" class="muted" style="font-size: 12px; margin-top: 6px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: QUANTUM WALLET (SEND & RECEIVE) ==================== -->
+    <section id="tab-wallet" class="tab-panel">
+      <div class="card wallet-summary">
+        <div class="wallet-top">
+          <div>
+            <span class="badge badge-cyan">NIST FIPS 204 · ML-DSA-65 Quantum Wallet</span>
+            <div class="wallet-balance-row">
+              <span id="walletBalance" class="big-balance">0.0000</span>
+              <span class="big-unit">QCN</span>
+            </div>
+            <div class="wallet-meta">
+              Nonce: <strong id="walletNonce">0</strong> · Txs: <strong id="walletTxCount">0</strong>
+            </div>
+          </div>
+          <div class="wallet-btn-group">
+            <button id="btnFaucet" class="btn btn-accent btn-sm">💧 Faucet +1,000 QCN</button>
+            <button id="btnNewWallet" class="btn btn-ghost btn-sm">+ New Wallet</button>
+            <button id="btnImportWallet" class="btn btn-ghost btn-sm">Import Key</button>
+            <button id="btnBackupWallet" class="btn btn-ghost btn-sm">Backup Key</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- RECEIVE CARD -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Receive QCN</h2>
+              <p class="muted">Share your quantum-safe address or scan QR code</p>
+            </div>
+          </div>
+          <div class="receive-box">
+            <div id="qrContainer" class="qr-frame" aria-label="Wallet QR Code"></div>
+            <div class="addr-box">
+              <span class="label">Your QChain Address</span>
+              <code id="walletAddress" class="addr-code">Generating...</code>
+              <div class="btn-row">
+                <button id="btnCopyAddr" class="btn btn-primary btn-sm">📋 Copy Address</button>
+                <button id="btnShareAddr" class="btn btn-ghost btn-sm">↗ Share</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SEND CARD -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Send QCN</h2>
+              <p class="muted">Instant ML-DSA-65 signed transfer (0.001 QCN fee)</p>
+            </div>
+          </div>
+          <form id="sendForm" class="form-stack">
+            <label class="field">
+              <span>Recipient Address (qcn1...)</span>
+              <input id="sendTo" type="text" placeholder="qcn1..." required autocomplete="off" />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Amount (QCN)</span>
+                <input id="sendAmount" type="number" step="0.0001" min="0.0001" placeholder="10.0" required />
+              </label>
+              <label class="field">
+                <span>Memo (optional)</span>
+                <input id="sendMemo" type="text" maxlength="64" placeholder="Payment note" />
+              </label>
+            </div>
+            <div class="quick-amounts">
+              <button type="button" class="chip" data-amt="5">5 QCN</button>
+              <button type="button" class="chip" data-amt="10">10 QCN</button>
+              <button type="button" class="chip" data-amt="50">50 QCN</button>
+              <button type="button" class="chip" data-amt="max">MAX</button>
+            </div>
+            <button id="btnSendTx" type="submit" class="btn btn-primary">⚡ Sign &amp; Send QCN</button>
+            <div id="sendStatusMsg" class="status-msg"></div>
+          </form>
+        </div>
+      </div>
+
+      <!-- TRANSACTION HISTORY -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Wallet Transaction History</h2>
+            <p class="muted">All sent, received, faucet, and daily mining reward transactions</p>
+          </div>
+          <button id="btnRefreshWallet" class="btn btn-ghost btn-sm">Refresh</button>
+        </div>
+        <div id="walletHistoryList" class="list-box">
+          <div class="empty-state">No transactions yet. Claim Daily Mining or Testnet Faucet to start!</div>
+        </div>
+      </div>
+    </section>
+
+        <!-- ==================== TAB 3: STAKING & YIELD VAULT ==================== -->
+    <section id="tab-stake" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="label">Total Staked QCN</span>
+          <strong id="stakeTotalStaked">0.00 QCN</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">Live Earned Rewards</span>
+          <strong id="stakeLivePending" style="color: var(--green);">0.000000 QCN</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">Total Claimed Yield</span>
+          <strong id="stakeTotalClaimed">0.0000 QCN</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">Spendable Balance</span>
+          <strong id="stakeSpendableBal">0.0000 QCN</strong>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="card-head">
+          <div>
+            <h2>Quantum Staking &amp; Yield Vault</h2>
+            <p class="muted">Lock QCN on-chain to earn real-time post-quantum validator rewards</p>
+          </div>
+          <button id="btnRefreshStake" class="btn btn-ghost btn-sm">Refresh</button>
+        </div>
+
+        <div id="stakePoolsGrid" class="pool-grid">
+          <div class="pool-card selected" data-pool="flexible-7d">
+            <div class="pool-head">
+              <strong>Flexible / 7-Day</strong>
+              <span class="badge badge-cyan">12% APY</span>
+            </div>
+            <p class="muted">Min 1 QCN · Flexible testnet liquidity</p>
+            <div class="pool-meta">TVL: <span data-tvl="flexible-7d">0 QCN</span></div>
+          </div>
+          <div class="pool-card" data-pool="quantum-30d">
+            <div class="pool-head">
+              <strong>30-Day Yield</strong>
+              <span class="badge badge-gold">24% APY</span>
+            </div>
+            <p class="muted">Min 5 QCN · Balanced validator yield</p>
+            <div class="pool-meta">TVL: <span data-tvl="quantum-30d">0 QCN</span></div>
+          </div>
+          <div class="pool-card" data-pool="quantum-90d">
+            <div class="pool-head">
+              <strong>90-Day Quantum Lock</strong>
+              <span class="badge badge-green">42% APY</span>
+            </div>
+            <p class="muted">Min 10 QCN · Maximum quantum APY</p>
+            <div class="pool-meta">TVL: <span data-tvl="quantum-90d">0 QCN</span></div>
+          </div>
+        </div>
+
+        <form id="stakeForm" class="stake-form-bar">
+          <label class="field" style="flex: 1;">
+            <span>Stake Amount (QCN) · Selected Pool: <strong id="selectedPoolLabel">Flexible / 7-Day (12% APY)</strong></span>
+            <input id="stakeAmountInput" type="number" step="0.1" min="1" placeholder="100" required />
+          </label>
+          <div class="quick-amounts" style="align-self: flex-end; margin-bottom: 4px;">
+            <button type="button" class="chip stake-chip" data-amt="10">10</button>
+            <button type="button" class="chip stake-chip" data-amt="100">100</button>
+            <button type="button" class="chip stake-chip" data-amt="500">500</button>
+            <button type="button" class="chip stake-chip" data-amt="max">MAX</button>
+          </div>
+          <button id="btnStakeNow" type="submit" class="btn btn-primary" style="align-self: flex-end;">🔒 Stake QCN</button>
+        </form>
+        <div id="stakeStatusMsg" class="status-msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Your Active &amp; Past Stake Positions</h2>
+            <p class="muted">Rewards tick up every second — Claim Yield or Unstake anytime on testnet</p>
+          </div>
+        </div>
+        <div id="stakePositionsList" class="list-box">
+          <div class="empty-state">No stake positions yet. Select a pool above and stake QCN to start earning yield!</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: QUANTUM SWAP / DEX (TESTNET AMM) ==================== -->
+    <section id="tab-swap" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="label">QCN Balance</span>
+          <strong id="swapBalQCN">0.0000</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">USDT (Testnet)</span>
+          <strong id="swapBalUSDT" style="color: var(--green);">0.0000</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">BTC (Testnet)</span>
+          <strong id="swapBalBTC" style="color: var(--gold);">0.000000</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">SOL (Testnet)</span>
+          <strong id="swapBalSOL" style="color: var(--purple);">0.0000</strong>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Quantum Swap / DEX</h2>
+              <p class="muted">Constant-product AMM (x · y = k · 0.25% swap fee)</p>
+            </div>
+            <span class="badge badge-cyan">Live AMM</span>
+          </div>
+
+          <form id="swapForm" class="form-stack">
+            <div class="swap-box">
+              <div class="swap-box-head">
+                <span class="label">From</span>
+                <span class="muted" style="font-size: 12px;">Avail: <strong id="swapFromAvail">0</strong> <button type="button" id="btnSwapMax" class="btn-link" style="font-size: 11px;">MAX</button></span>
+              </div>
+              <div class="swap-input-row">
+                <select id="swapFromToken" class="token-select">
+                  <option value="QCN" selected>QCN</option>
+                  <option value="USDT">USDT</option>
+                  <option value="BTC">BTC</option>
+                  <option value="SOL">SOL</option>
+                </select>
+                <input id="swapAmountIn" type="number" step="any" min="0" placeholder="100" value="100" required />
+              </div>
+            </div>
+
+            <div class="swap-flip-wrap">
+              <button type="button" id="btnSwapFlip" class="icon-btn swap-flip-btn" title="Flip tokens">⇅</button>
+            </div>
+
+            <div class="swap-box">
+              <div class="swap-box-head">
+                <span class="label">To (Estimated)</span>
+                <span class="muted" style="font-size: 12px;">Avail: <strong id="swapToAvail">0</strong></span>
+              </div>
+              <div class="swap-input-row">
+                <select id="swapToToken" class="token-select">
+                  <option value="QCN">QCN</option>
+                  <option value="USDT" selected>USDT</option>
+                  <option value="BTC">BTC</option>
+                  <option value="SOL">SOL</option>
+                </select>
+                <input id="swapAmountOut" type="text" readonly placeholder="0.00" />
+              </div>
+            </div>
+
+            <div class="swap-quote-box">
+              <div class="quote-row"><span>Exchange Rate</span><strong id="swapRateVal">—</strong></div>
+              <div class="quote-row"><span>AMM Fee (0.25%)</span><strong id="swapFeeVal">—</strong></div>
+              <div class="quote-row"><span>Price Impact</span><strong id="swapImpactVal">—</strong></div>
+              <div class="quote-row"><span>Route</span><strong id="swapRouteVal">QCN → USDT</strong></div>
+            </div>
+
+            <button id="btnSwapNow" type="submit" class="btn btn-primary btn-xl" style="margin: 0;">⇄ Swap Now</button>
+            <div id="swapStatusMsg" class="status-msg"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>AMM Liquidity Pools &amp; History</h2>
+              <p class="muted">Live testnet pool reserves and your recent swaps</p>
+            </div>
+            <button id="btnRefreshSwap" class="btn btn-ghost btn-sm">Refresh</button>
+          </div>
+          <div id="swapPoolsList" class="list-box" style="margin-bottom: 14px;">
+            <div class="empty-state">Loading AMM pools...</div>
+          </div>
+          <span class="label" style="display:block; margin-bottom: 8px;">Recent Swaps</span>
+          <div id="swapHistoryList" class="list-box">
+            <div class="empty-state">No swaps yet. Swap QCN ↔ USDT, BTC, or SOL on the left!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+<!-- ==================== TAB 3: ROADMAP & LISTING ==================== -->
+    <section id="tab-roadmap" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>QChain (QCN) Roadmap</h2>
+            <p class="muted">From post-quantum mobile mining testnet to global exchange listings</p>
+          </div>
+          <span class="badge badge-cyan">Fixed Supply: 1,000,000,000 QCN</span>
+        </div>
+        <div class="roadmap-grid">
+          <div class="phase-card phase-live">
+            <div class="phase-top">
+              <span class="phase-num">PHASE 1</span>
+              <span class="pill pill-live"><span class="dot"></span>LIVE NOW</span>
+            </div>
+            <h3>Testnet, ML-DSA-65 &amp; Daily Mobile Mining</h3>
+            <ul>
+              <li>NIST FIPS 204 (ML-DSA-65) post-quantum signatures &amp; SHA3-256</li>
+              <li>Parallel conflict-free execution engine (50,000+ Peak TPS)</li>
+              <li>24h Daily Mobile Mining with streak multiplier up to 2.0x</li>
+              <li>Live Web Explorer, QR Send/Receive Wallet &amp; Android APK</li>
+            </ul>
+          </div>
+          <div class="phase-card">
+            <div class="phase-top">
+              <span class="phase-num">PHASE 2</span>
+              <span class="pill pill-next">Q1–Q2 2027</span>
+            </div>
+            <h3>Public Validators &amp; Security Audit</h3>
+            <ul>
+              <li>Open permissionless BFT validator onboarding &amp; staking</li>
+              <li>Independent third-party post-quantum cryptography audit</li>
+              <li>Public bug bounty program &amp; hardware wallet SDK</li>
+              <li>Sybil-resistant mobile mining verification</li>
+            </ul>
+          </div>
+          <div class="phase-card">
+            <div class="phase-top">
+              <span class="phase-num">PHASE 3</span>
+              <span class="pill pill-plan">Q3 2027</span>
+            </div>
+            <h3>Mainnet Launch &amp; Token Bridge</h3>
+            <ul>
+              <li>QChain Mainnet Genesis &amp; 1:1 verified testnet miner conversion</li>
+              <li>Cross-chain bridge (Ethereum, BSC, Solana wrapped QCN)</li>
+              <li>Smart contracts &amp; QRC-20 quantum-safe token standard</li>
+              <li>Google Play &amp; iOS App Store wallet release</li>
+            </ul>
+          </div>
+          <div class="phase-card">
+            <div class="phase-top">
+              <span class="phase-num">PHASE 4</span>
+              <span class="pill pill-plan">Q4 2027</span>
+            </div>
+            <h3>DEX &amp; CEX Listings</h3>
+            <ul>
+              <li>Initial DEX liquidity pools (Uniswap, PancakeSwap, Raydium)</li>
+              <li>CoinGecko &amp; CoinMarketCap live market tracking</li>
+              <li>Tier-2 &amp; Tier-1 CEX listings (MEXC, Gate.io, KuCoin, Bybit)</li>
+              <li>Merchant payments &amp; global QCN ecosystem grants</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- TOKENOMICS -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Tokenomics (1B QCN)</h2>
+              <p class="muted">Zero inflation · 50% of tx fees permanently burned</p>
+            </div>
+          </div>
+          <div class="tokenomics-bars">
+            <div class="tok-row">
+              <div class="tok-head"><span>⛏ Mobile Mining Pool</span><strong>40% · 400,000,000 QCN</strong></div>
+              <div class="progress-track"><div class="progress-fill tok-c1" style="width:40%"></div></div>
+            </div>
+            <div class="tok-row">
+              <div class="tok-head"><span>🛡 Ecosystem &amp; Validators</span><strong>25% · 250,000,000 QCN</strong></div>
+              <div class="progress-track"><div class="progress-fill tok-c2" style="width:25%"></div></div>
+            </div>
+            <div class="tok-row">
+              <div class="tok-head"><span>💧 Liquidity &amp; Exchange Listings</span><strong>20% · 200,000,000 QCN</strong></div>
+              <div class="progress-track"><div class="progress-fill tok-c3" style="width:20%"></div></div>
+            </div>
+            <div class="tok-row">
+              <div class="tok-head"><span>⚙ Core Team &amp; Security Audit</span><strong>15% · 150,000,000 QCN</strong></div>
+              <div class="progress-track"><div class="progress-fill tok-c4" style="width:15%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- EXCHANGE LISTING READINESS -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Exchange Listing Readiness</h2>
+              <p class="muted">Checklist for CoinGecko, CMC, DEX &amp; CEX listings</p>
+            </div>
+          </div>
+          <ul class="checklist">
+            <li class="done"><span>✓</span> NIST FIPS 204 ML-DSA-65 Post-Quantum Cryptography</li>
+            <li class="done"><span>✓</span> Fixed 1,000,000,000 QCN Supply &amp; Fee Burn Mechanics</li>
+            <li class="done"><span>✓</span> Public REST API, Block Explorer &amp; Sub-second Finality</li>
+            <li class="done"><span>✓</span> Signed Android Mobile Wallet &amp; Daily Mining App</li>
+            <li class="done"><span>✓</span> Cloud Deployment Config (Docker + Render 24/7 Ready)</li>
+            <li class="pending"><span>○</span> Independent Smart Contract &amp; L1 Cryptography Audit</li>
+            <li class="pending"><span>○</span> DEX Liquidity Lock &amp; Market Maker Integration</li>
+            <li class="pending"><span>○</span> CoinGecko / CoinMarketCap &amp; CEX Listing Submissions</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: EXPLORER & TPS BENCHMARK ==================== -->
+    <section id="tab-explorer" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="label">Block Height</span>
+          <strong id="statHeight">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">Peak TPS</span>
+          <strong id="statPeakTps">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">Avg Finality</span>
+          <strong id="statFinality">0 ms</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="label">Total Txs</span>
+          <strong id="statTotalTxs">0</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Live Post-Quantum TPS Benchmark</h2>
+            <p class="muted">Run real parallel NIST ML-DSA-65 signed transactions on the QChain node</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-ghost btn-sm bench-btn" data-count="1000">1,000 Txs</button>
+            <button class="btn btn-primary btn-sm bench-btn" data-count="5000">5,000 Txs</button>
+            <button class="btn btn-accent btn-sm bench-btn" data-count="10000">10,000 Txs</button>
+          </div>
+        </div>
+        <div id="benchResult" class="bench-box">Tap a benchmark button above to stress-test parallel ML-DSA-65 verification &amp; finality.</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>Recent Blocks</h2></div>
+          <div id="blocksList" class="list-box"><div class="empty-state">Loading blocks...</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Recent Transactions</h2></div>
+          <div id="txsList" class="list-box"><div class="empty-state">Loading transactions...</div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" role="tablist" aria-label="Mobile Navigation">
+    <button class="bnav-btn active" data-tab="mine"><span>⛏</span><small>Mine</small></button>
+    <button class="bnav-btn" data-tab="wallet"><span>◈</span><small>Wallet</small></button>
+    <button class="bnav-btn" data-tab="stake"><span>🔒</span><small>Stake</small></button>
+    <button class="bnav-btn" data-tab="swap"><span>⇄</span><small>Swap</small></button>
+    <button class="bnav-btn" data-tab="roadmap"><span>🗺</span><small>Map</small></button>
+    <button class="bnav-btn" data-tab="explorer"><span>⚡</span><small>Explore</small></button>
+  </nav>
+
+  <!-- Settings / Node URL Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-head">
+        <h2>Node &amp; Wallet Settings</h2>
+        <button id="btnCloseSettings" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="form-stack">
+        <label class="field">
+          <span>QChain Node URL (leave blank for current host / local offline mode)</span>
+          <input id="nodeUrlInput" type="url" placeholder="https://qchain-node.onrender.com" />
+        </label>
+        <div class="btn-row">
+          <button id="btnSaveNodeUrl" class="btn btn-primary btn-sm">Save &amp; Connect</button>
+          <button id="btnResetNodeUrl" class="btn btn-ghost btn-sm">Reset Default</button>
+        </div>
+        <div id="settingsStatusMsg" class="status-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import / Backup Key Modal -->
+  <div id="keyModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-head">
+        <h2 id="keyModalTitle">Quantum Private Key</h2>
+        <button id="btnCloseKeyModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="form-stack">
+        <p id="keyModalDesc" class="muted"></p>
+        <textarea id="keyModalTextarea" rows="5" placeholder="Paste ML-DSA-65 privateKeyHex..."></textarea>
+        <div class="btn-row">
+          <button id="btnKeyModalAction" class="btn btn-primary btn-sm">Confirm</button>
+          <button id="btnKeyModalCopy" class="btn btn-ghost btn-sm hidden">Copy Key</button>
+        </div>
+        <div id="keyModalStatus" class="status-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="qr.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
