@@ -8,19 +8,25 @@ import (
 	"strconv"
 	"strings"
 
+	"qchain/internal/auth"
 	"qchain/internal/chain"
 	pq "qchain/internal/crypto"
 )
 
 type Server struct {
 	node   *chain.Node
+	auth   *auth.Store
 	webDir string
 	mux    *http.ServeMux
 }
 
-func NewServer(node *chain.Node, webDir string) *Server {
+func NewServer(node *chain.Node, authStore *auth.Store, webDir string) *Server {
+	if authStore == nil {
+		authStore, _ = auth.NewStore("")
+	}
 	s := &Server{
 		node:   node,
+		auth:   authStore,
 		webDir: webDir,
 		mux:    http.NewServeMux(),
 	}
@@ -30,8 +36,8 @@ func NewServer(node *chain.Node, webDir string) *Server {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key")
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -71,6 +77,19 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/swap/balances", s.handleSwapBalances)
 	s.mux.HandleFunc("/api/benchmark", s.handleBenchmark)
 	s.mux.HandleFunc("/api/events", s.handleEvents)
+	s.mux.HandleFunc("/api/auth/register", s.handleAuthRegister)
+	s.mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
+	s.mux.HandleFunc("/api/auth/logout", s.handleAuthLogout)
+	s.mux.HandleFunc("/api/auth/verify", s.handleAuthVerify)
+	s.mux.HandleFunc("/api/auth/resend-code", s.handleAuthResendCode)
+	s.mux.HandleFunc("/api/auth/me", s.handleAuthMe)
+	s.mux.HandleFunc("/api/auth/profile", s.handleAuthProfile)
+	s.mux.HandleFunc("/api/auth/change-password", s.handleAuthChangePassword)
+	s.mux.HandleFunc("/api/auth/export-key", s.handleAuthExportKey)
+	s.mux.HandleFunc("/api/kyc/submit", s.handleKYCSubmit)
+	s.mux.HandleFunc("/api/kyc/status", s.handleKYCStatus)
+	s.mux.HandleFunc("/api/admin/kyc", s.handleAdminKYCList)
+	s.mux.HandleFunc("/api/admin/kyc/review", s.handleAdminKYCReview)
 
 	// Static Web Explorer & Quantum Wallet
 	fs := http.FileServer(http.Dir(s.webDir))
@@ -147,6 +166,10 @@ func (s *Server) handleTxDetail(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleWalletNew(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	if u, _, err := s.currentUser(r); err == nil && u.WalletAddress != "" {
+		writeError(w, http.StatusForbidden, auth.ErrOneWalletPerUser.Error()+" ("+u.WalletAddress+")")
 		return
 	}
 	kp, err := pq.GenerateKeyPair()
@@ -291,6 +314,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	st := s.node.GetStats()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":          true,
+		"version":     "1.2.0",
 		"chain":       st.ChainName,
 		"symbol":      st.Symbol,
 		"blockHeight": st.BlockHeight,
@@ -314,6 +338,10 @@ func (s *Server) handleWalletImport(w http.ResponseWriter, r *http.Request) {
 	kp, err := pq.KeyPairFromPrivHex(req.PrivateKeyHex)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if u, _, err := s.currentUser(r); err == nil && u.WalletAddress != "" && u.WalletAddress != kp.Address {
+		writeError(w, http.StatusForbidden, auth.ErrOneWalletPerUser.Error()+" ("+u.WalletAddress+")")
 		return
 	}
 	acct, txs := s.node.GetAccount(kp.Address)
