@@ -55,7 +55,7 @@ func main() {
 	node.Start()
 	srv := api.NewServer(node, authStore, *webDir)
 	addr := fmt.Sprintf("%s:%d", bindHost, bindPort)
-	log.Printf("QChain (QCN) Post-Quantum L1 Testnet listening on http://%s", addr)
+	log.Printf("QChain (QTM) Post-Quantum L1 Testnet listening on http://%s", addr)
 	log.Printf("Faucet Treasury: %s", node.FaucetAddress())
 	log.Printf("Mobile Mining Pool (40%%): %s", node.MiningPoolAddress())
 	log.Printf("Security & KYC Store initialized (v1.2.1 · 1-Account-1-Wallet enabled)")
