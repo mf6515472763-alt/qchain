@@ -1,12 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"qchain/internal/auth"
 	"qchain/internal/chain"
@@ -16,6 +19,12 @@ import (
 type Server struct {
 	node   *chain.Node
 	auth   *auth.Store
+	v2     *V2Store
+	v21    *V21Store
+	v22    *V22Store
+	v23    *V23Store
+	v24    *V24Store
+	sec    *SecurityGuard
 	webDir string
 	mux    *http.ServeMux
 }
@@ -27,6 +36,12 @@ func NewServer(node *chain.Node, authStore *auth.Store, webDir string) *Server {
 	s := &Server{
 		node:   node,
 		auth:   authStore,
+		v2:     NewV2Store(),
+		v21:    NewV21Store(),
+		v22:    NewV22Store(),
+		v23:    NewV23Store(),
+		v24:    NewV24Store(),
+		sec:    NewSecurityGuard(),
 		webDir: webDir,
 		mux:    http.NewServeMux(),
 	}
@@ -38,9 +53,48 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key")
+	if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/events" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusNoContent)
 		return
+	}
+	// Real DDoS / Request Flood & Brute-Force Rate Limiting
+	if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/events" {
+		ip := clientIP(r)
+		if !s.sec.AllowRequest(ip, "api", 180, time.Minute) {
+			w.Header().Set("Retry-After", "30")
+			writeError(w, http.StatusTooManyRequests, "rate limit exceeded; slow down requests")
+			return
+		}
+		if r.URL.Path == "/api/auth/login" || r.URL.Path == "/api/auth/register" || r.URL.Path == "/api/auth/reset-password" {
+			if !s.sec.AllowRequest(ip, "auth", 20, time.Minute) {
+				w.Header().Set("Retry-After", "60")
+				writeError(w, http.StatusTooManyRequests, "too many authentication attempts; try again shortly")
+				return
+			}
+		}
+	}
+	// Global Non-Custodial Guard: reject any API request containing a privateKeyHex or existingPrivateKeyHex
+	if strings.HasPrefix(r.URL.Path, "/api/") && (r.Method == http.MethodPost || r.Method == http.MethodPut) && r.Body != nil {
+		bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, 10<<20))
+		if err == nil {
+			r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+			if bytes.Contains(bodyBytes, []byte("privateKeyHex")) || bytes.Contains(bodyBytes, []byte("existingPrivateKeyHex")) {
+				var probe map[string]any
+				if json.Unmarshal(bodyBytes, &probe) == nil {
+					if v, ok := probe["privateKeyHex"].(string); ok && strings.TrimSpace(v) != "" {
+						writeError(w, http.StatusBadRequest, "Security policy: private keys must never be sent to the server. Sign requests locally on your device.")
+						return
+					}
+					if v, ok := probe["existingPrivateKeyHex"].(string); ok && strings.TrimSpace(v) != "" {
+						writeError(w, http.StatusBadRequest, "Security policy: private keys must never be sent to the server. Sign requests locally on your device.")
+						return
+					}
+				}
+			}
+		}
 	}
 	s.mux.ServeHTTP(w, r)
 }
@@ -66,6 +120,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/referral/code", s.handleReferralCode)
 	s.mux.HandleFunc("/api/referral/apply", s.handleReferralApply)
 	s.mux.HandleFunc("/api/referral/stats", s.handleReferralStats)
+	s.mux.HandleFunc("/api/shop/catalog", s.handleShopCatalog)
+	s.mux.HandleFunc("/api/shop/inventory", s.handleShopInventory)
+	s.mux.HandleFunc("/api/shop/buy", s.handleShopBuy)
+	s.mux.HandleFunc("/api/security/status", s.handleSecurityStatus)
+	s.mux.HandleFunc("/api/security/check-tx", s.handleSecurityCheckTx)
 	s.mux.HandleFunc("/api/stake/pools", s.handleStakePools)
 	s.mux.HandleFunc("/api/stake/create", s.handleStakeCreate)
 	s.mux.HandleFunc("/api/stake/positions", s.handleStakePositions)
@@ -85,11 +144,17 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/auth/me", s.handleAuthMe)
 	s.mux.HandleFunc("/api/auth/profile", s.handleAuthProfile)
 	s.mux.HandleFunc("/api/auth/change-password", s.handleAuthChangePassword)
+	s.mux.HandleFunc("/api/auth/reset-password", s.handleAuthResetPassword)
 	s.mux.HandleFunc("/api/auth/export-key", s.handleAuthExportKey)
 	s.mux.HandleFunc("/api/kyc/submit", s.handleKYCSubmit)
 	s.mux.HandleFunc("/api/kyc/status", s.handleKYCStatus)
 	s.mux.HandleFunc("/api/admin/kyc", s.handleAdminKYCList)
 	s.mux.HandleFunc("/api/admin/kyc/review", s.handleAdminKYCReview)
+	s.registerV2Routes()
+	s.registerV21Routes()
+	s.registerV22Routes()
+	s.registerV23Routes()
+	s.registerV24Routes()
 
 	// Static Web Explorer & Quantum Wallet
 	fs := http.FileServer(http.Dir(s.webDir))
@@ -164,28 +229,7 @@ func (s *Server) handleTxDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWalletNew(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "POST required")
-		return
-	}
-	if u, _, err := s.currentUser(r); err == nil && u.WalletAddress != "" {
-		writeError(w, http.StatusForbidden, auth.ErrOneWalletPerUser.Error()+" ("+u.WalletAddress+")")
-		return
-	}
-	kp, err := pq.GenerateKeyPair()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"address":       kp.Address,
-		"publicKeyHex":  kp.PubHex,
-		"privateKeyHex": kp.PrivHex,
-		"cryptoSpec":    pq.CryptoStandard,
-		"pubKeyBytes":   pq.PublicKeySize,
-		"privKeyBytes":  pq.PrivateKeySize,
-		"sigBytes":      pq.SignatureSize,
-	})
+	writeError(w, http.StatusGone, "Non-custodial wallet: generate ML-DSA-65 keys locally on your device. The server never generates or transmits private keys.")
 }
 
 func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
@@ -232,23 +276,50 @@ func (s *Server) handleTxSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		PrivateKeyHex string  `json:"privateKeyHex"`
-		To            string  `json:"to"`
-		AmountQCN     float64 `json:"amountQcn"`
-		Memo          string  `json:"memo"`
+		SignedTx      *chain.Transaction `json:"signedTx"`
+		From          string             `json:"from"`
+		To            string             `json:"to"`
+		AmountMicro   uint64             `json:"amountMicro"`
+		FeeMicro      uint64             `json:"feeMicro"`
+		Nonce         uint64             `json:"nonce"`
+		Timestamp     int64              `json:"timestamp"`
+		Memo          string             `json:"memo"`
+		PubKeyHex     string             `json:"pubKeyHex"`
+		SignatureHex  string             `json:"signatureHex"`
+		PrivateKeyHex string             `json:"privateKeyHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	tx, blk, err := s.node.SendFromPrivKey(req.PrivateKeyHex, strings.TrimSpace(req.To), req.AmountQCN, strings.TrimSpace(req.Memo))
+	if strings.TrimSpace(req.PrivateKeyHex) != "" {
+		writeError(w, http.StatusBadRequest, "Security policy: privateKeyHex is forbidden; sign the transaction locally with ML-DSA-65")
+		return
+	}
+	var tx *chain.Transaction
+	if req.SignedTx != nil {
+		tx = req.SignedTx
+	} else {
+		tx = &chain.Transaction{
+			From:         strings.TrimSpace(req.From),
+			To:           strings.TrimSpace(req.To),
+			Amount:       req.AmountMicro,
+			Fee:          req.FeeMicro,
+			Nonce:        req.Nonce,
+			Timestamp:    req.Timestamp,
+			Memo:         strings.TrimSpace(req.Memo),
+			PubKeyHex:    strings.TrimSpace(req.PubKeyHex),
+			SignatureHex: strings.TrimSpace(req.SignatureHex),
+		}
+	}
+	committed, blk, err := s.node.SendSignedTx(tx)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(tx.From)
+	acct, _ := s.node.GetAccount(committed.From)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"transaction": tx,
+		"transaction": committed,
 		"block":       blk,
 		"account":     acct,
 	})
@@ -314,7 +385,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	st := s.node.GetStats()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":          true,
-		"version":     "1.2.0",
+		"version":             "2.8.2",
+		"nonCustodial":        true,
+		"stakingVaultAddress": s.node.StakingVaultAddress(),
+		"dexVaultAddress":     s.node.DexVaultAddress(),
+		"allInOne":    true,
+		"finalityMs":  400,
+		"protonGas":   0,
+		"pqc":         "ML-DSA-65 + ML-KEM-768",
 		"chain":       st.ChainName,
 		"symbol":      st.Symbol,
 		"blockHeight": st.BlockHeight,
@@ -324,35 +402,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWalletImport(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "POST required")
-		return
-	}
-	var req struct {
-		PrivateKeyHex string `json:"privateKeyHex"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
-		return
-	}
-	kp, err := pq.KeyPairFromPrivHex(req.PrivateKeyHex)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if u, _, err := s.currentUser(r); err == nil && u.WalletAddress != "" && u.WalletAddress != kp.Address {
-		writeError(w, http.StatusForbidden, auth.ErrOneWalletPerUser.Error()+" ("+u.WalletAddress+")")
-		return
-	}
-	acct, txs := s.node.GetAccount(kp.Address)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"address":       kp.Address,
-		"publicKeyHex":  kp.PubHex,
-		"privateKeyHex": kp.PrivHex,
-		"cryptoSpec":    pq.CryptoStandard,
-		"account":       acct,
-		"transactions":  txs,
-	})
+	writeError(w, http.StatusGone, "Non-custodial wallet: import private keys locally on your device. Never transmit private keys to the server.")
 }
 
 func (s *Server) handleWalletBalance(w http.ResponseWriter, r *http.Request) {
@@ -388,12 +438,12 @@ func (s *Server) handleWalletHistory(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMineStatus(w http.ResponseWriter, r *http.Request) {
 	addr := strings.TrimSpace(r.URL.Query().Get("address"))
-	status, err := s.node.GetMiningStatus(addr)
+	st, err := s.node.GetMiningStatus(addr)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, status)
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) handleMineClaim(w http.ResponseWriter, r *http.Request) {
@@ -402,36 +452,100 @@ func (s *Server) handleMineClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Address string `json:"address"`
+		Address      string `json:"address"`
+		PublicKeyHex string `json:"publicKeyHex"`
+		Timestamp    int64  `json:"timestamp"`
+		ActionNonce  string `json:"actionNonce"`
+		SignatureHex string `json:"signatureHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	addr := strings.TrimSpace(req.Address)
-	tx, blk, status, err := s.node.ClaimDailyMining(addr)
+	msg := fmt.Sprintf("mine-claim|%s|%d|%s", addr, req.Timestamp, strings.TrimSpace(req.ActionNonce))
+	verifiedAddr, err := s.sec.VerifySignedAction(req.PublicKeyHex, req.SignatureHex, addr, msg, req.Timestamp, req.ActionNonce)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	if !s.sec.AllowSybilAction(clientIP(r), verifiedAddr, 3) {
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusTooManyRequests, "anti-Sybil guard: too many wallets mining from this network address")
+		return
+	}
+	tx, blk, st, err := s.node.ClaimDailyMining(verifiedAddr)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(addr)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"transaction": tx,
 		"block":       blk,
-		"status":      status,
-		"account":     acct,
+		"status":      st,
 	})
 }
 
 func (s *Server) handleMineLeaderboard(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 {
-		limit = 20
+		limit = 15
 	}
-	writeJSON(w, http.StatusOK, s.node.GetMiningLeaderboard(limit))
+	viewer := strings.TrimSpace(r.URL.Query().Get("address"))
+	writeJSON(w, http.StatusOK, s.node.GetMiningLeaderboard(limit, viewer))
 }
 
-// ==================== REFERRAL HANDLERS ====================
+func (s *Server) handleShopCatalog(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.node.GetShopCatalog(), "coinSymbol": chain.CoinSymbol})
+}
+
+func (s *Server) handleShopInventory(w http.ResponseWriter, r *http.Request) {
+	addr := strings.TrimSpace(r.URL.Query().Get("address"))
+	inv, err := s.node.GetShopInventory(addr)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, inv)
+}
+
+func (s *Server) handleShopBuy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	u, _, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var req struct {
+		ItemID       string `json:"itemId"`
+		PublicKeyHex string `json:"publicKeyHex"`
+		Timestamp    int64  `json:"timestamp"`
+		ActionNonce  string `json:"actionNonce"`
+		SignatureHex string `json:"signatureHex"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	itemID := strings.TrimSpace(req.ItemID)
+	msg := fmt.Sprintf("shop-buy|%s|%s|%d|%s", u.WalletAddress, itemID, req.Timestamp, strings.TrimSpace(req.ActionNonce))
+	if _, err := s.sec.VerifySignedAction(req.PublicKeyHex, req.SignatureHex, u.WalletAddress, msg, req.Timestamp, req.ActionNonce); err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	purchase, inv, err := s.node.PurchaseShopItemAuthorized(u.WalletAddress, itemID)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"purchase":  purchase,
+		"inventory": inv,
+	})
+}
 
 func (s *Server) handleReferralCode(w http.ResponseWriter, r *http.Request) {
 	addr := strings.TrimSpace(r.URL.Query().Get("address"))
@@ -440,11 +554,17 @@ func (s *Server) handleReferralCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"address":    addr,
-		"code":       code,
-		"inviteLink": fmt.Sprintf("https://qchain.network/?ref=%s", code),
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"address": addr, "code": code})
+}
+
+func (s *Server) handleReferralStats(w http.ResponseWriter, r *http.Request) {
+	addr := strings.TrimSpace(r.URL.Query().Get("address"))
+	st, err := s.node.GetReferralStats(addr)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) handleReferralApply(w http.ResponseWriter, r *http.Request) {
@@ -453,44 +573,54 @@ func (s *Server) handleReferralApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Address string `json:"address"`
-		Code    string `json:"code"`
+		Address      string `json:"address"`
+		Code         string `json:"code"`
+		PublicKeyHex string `json:"publicKeyHex"`
+		Timestamp    int64  `json:"timestamp"`
+		ActionNonce  string `json:"actionNonce"`
+		SignatureHex string `json:"signatureHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	addr := strings.TrimSpace(req.Address)
-	tx, blk, stats, err := s.node.ApplyReferralCode(addr, req.Code)
+	code := strings.ToUpper(strings.TrimSpace(req.Code))
+	msg := fmt.Sprintf("referral-apply|%s|%s|%d|%s", addr, code, req.Timestamp, strings.TrimSpace(req.ActionNonce))
+	verifiedAddr, err := s.sec.VerifySignedAction(req.PublicKeyHex, req.SignatureHex, addr, msg, req.Timestamp, req.ActionNonce)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	if !s.sec.AllowSybilAction(clientIP(r), verifiedAddr, 3) {
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusTooManyRequests, "anti-Sybil guard: too many referral claims from this network address")
+		return
+	}
+	tx, blk, st, err := s.node.ApplyReferralCode(verifiedAddr, code)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(addr)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"transaction": tx,
 		"block":       blk,
-		"stats":       stats,
-		"account":     acct,
+		"stats":       st,
 	})
 }
 
-func (s *Server) handleReferralStats(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleStakePools(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"pools": s.node.GetStakePools(), "stakingVaultAddress": s.node.StakingVaultAddress()})
+}
+
+func (s *Server) handleStakePositions(w http.ResponseWriter, r *http.Request) {
 	addr := strings.TrimSpace(r.URL.Query().Get("address"))
-	stats, err := s.node.GetReferralStats(addr)
+	sum, err := s.node.GetStakePositions(addr)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, stats)
-}
-
-// ==================== STAKING HANDLERS ====================
-
-func (s *Server) handleStakePools(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"pools": s.node.GetStakePools(),
-	})
+	writeJSON(w, http.StatusOK, sum)
 }
 
 func (s *Server) handleStakeCreate(w http.ResponseWriter, r *http.Request) {
@@ -499,36 +629,29 @@ func (s *Server) handleStakeCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		PrivateKeyHex string  `json:"privateKeyHex"`
-		PoolID        string  `json:"poolId"`
-		AmountQCN     float64 `json:"amountQcn"`
+		SignedTx      *chain.Transaction `json:"signedTx"`
+		PoolID        string             `json:"poolId"`
+		AmountQCN     float64            `json:"amountQcn"`
+		PrivateKeyHex string             `json:"privateKeyHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	pos, tx, blk, err := s.node.CreateStake(req.PrivateKeyHex, strings.TrimSpace(req.PoolID), req.AmountQCN)
+	if strings.TrimSpace(req.PrivateKeyHex) != "" {
+		writeError(w, http.StatusBadRequest, "Security policy: privateKeyHex is forbidden; sign the stake transaction locally with ML-DSA-65")
+		return
+	}
+	pos, tx, blk, err := s.node.CreateStakeSigned(req.SignedTx, req.PoolID, req.AmountQCN)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(pos.Address)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"position":    pos,
 		"transaction": tx,
 		"block":       blk,
-		"account":     acct,
 	})
-}
-
-func (s *Server) handleStakePositions(w http.ResponseWriter, r *http.Request) {
-	addr := strings.TrimSpace(r.URL.Query().Get("address"))
-	summary, err := s.node.GetStakePositions(addr)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, summary)
 }
 
 func (s *Server) handleStakeClaim(w http.ResponseWriter, r *http.Request) {
@@ -537,25 +660,34 @@ func (s *Server) handleStakeClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Address    string `json:"address"`
-		PositionID string `json:"positionId"`
+		Address      string `json:"address"`
+		PositionID   string `json:"positionId"`
+		PublicKeyHex string `json:"publicKeyHex"`
+		Timestamp    int64  `json:"timestamp"`
+		ActionNonce  string `json:"actionNonce"`
+		SignatureHex string `json:"signatureHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	addr := strings.TrimSpace(req.Address)
-	pos, tx, blk, err := s.node.ClaimStakeRewards(addr, strings.TrimSpace(req.PositionID))
+	posID := strings.TrimSpace(req.PositionID)
+	msg := fmt.Sprintf("stake-claim|%s|%s|%d|%s", addr, posID, req.Timestamp, strings.TrimSpace(req.ActionNonce))
+	verifiedAddr, err := s.sec.VerifySignedAction(req.PublicKeyHex, req.SignatureHex, addr, msg, req.Timestamp, req.ActionNonce)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	pos, tx, blk, err := s.node.ClaimStakeRewards(verifiedAddr, posID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(addr)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"position":    pos,
 		"transaction": tx,
 		"block":       blk,
-		"account":     acct,
 	})
 }
 
@@ -565,50 +697,61 @@ func (s *Server) handleStakeUnstake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Address    string `json:"address"`
-		PositionID string `json:"positionId"`
+		Address      string `json:"address"`
+		PositionID   string `json:"positionId"`
+		PublicKeyHex string `json:"publicKeyHex"`
+		Timestamp    int64  `json:"timestamp"`
+		ActionNonce  string `json:"actionNonce"`
+		SignatureHex string `json:"signatureHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
 	addr := strings.TrimSpace(req.Address)
-	pos, tx, blk, err := s.node.Unstake(addr, strings.TrimSpace(req.PositionID))
+	posID := strings.TrimSpace(req.PositionID)
+	msg := fmt.Sprintf("stake-unstake|%s|%s|%d|%s", addr, posID, req.Timestamp, strings.TrimSpace(req.ActionNonce))
+	verifiedAddr, err := s.sec.VerifySignedAction(req.PublicKeyHex, req.SignatureHex, addr, msg, req.Timestamp, req.ActionNonce)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	pos, tx, blk, err := s.node.Unstake(verifiedAddr, posID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(addr)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"position":    pos,
 		"transaction": tx,
 		"block":       blk,
-		"account":     acct,
 	})
 }
 
-// ==================== SWAP / DEX HANDLERS ====================
-
 func (s *Server) handleSwapPools(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"pools": s.node.GetSwapPools(),
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"pools": s.node.GetSwapPools(), "dexVaultAddress": s.node.DexVaultAddress()})
 }
 
 func (s *Server) handleSwapQuote(w http.ResponseWriter, r *http.Request) {
-	fromToken := strings.TrimSpace(r.URL.Query().Get("from"))
-	toToken := strings.TrimSpace(r.URL.Query().Get("to"))
-	amount, err := strconv.ParseFloat(strings.TrimSpace(r.URL.Query().Get("amount")), 64)
-	if err != nil || amount <= 0 {
-		writeError(w, http.StatusBadRequest, "invalid amount")
-		return
-	}
-	quote, err := s.node.GetSwapQuote(fromToken, toToken, amount)
+	fromT := strings.TrimSpace(r.URL.Query().Get("from"))
+	toT := strings.TrimSpace(r.URL.Query().Get("to"))
+	amt, _ := strconv.ParseFloat(r.URL.Query().Get("amount"), 64)
+	q, err := s.node.GetSwapQuote(fromT, toT, amt)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, quote)
+	writeJSON(w, http.StatusOK, q)
+}
+
+func (s *Server) handleSwapBalances(w http.ResponseWriter, r *http.Request) {
+	addr := strings.TrimSpace(r.URL.Query().Get("address"))
+	bal, err := s.node.GetSwapBalances(addr)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, bal)
 }
 
 func (s *Server) handleSwapExecute(w http.ResponseWriter, r *http.Request) {
@@ -617,36 +760,57 @@ func (s *Server) handleSwapExecute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		PrivateKeyHex string  `json:"privateKeyHex"`
-		FromToken     string  `json:"fromToken"`
-		ToToken       string  `json:"toToken"`
-		AmountIn      float64 `json:"amountIn"`
+		SignedTx      *chain.Transaction `json:"signedTx"`
+		Address       string             `json:"address"`
+		FromToken     string             `json:"fromToken"`
+		ToToken       string             `json:"toToken"`
+		AmountIn      float64            `json:"amountIn"`
+		AmountInStr   string             `json:"amountInStr"`
+		PublicKeyHex  string             `json:"publicKeyHex"`
+		Timestamp     int64              `json:"timestamp"`
+		ActionNonce   string             `json:"actionNonce"`
+		SignatureHex  string             `json:"signatureHex"`
+		PrivateKeyHex string             `json:"privateKeyHex"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	swapRec, tx, blk, bals, err := s.node.ExecuteSwap(req.PrivateKeyHex, req.FromToken, req.ToToken, req.AmountIn)
+	if strings.TrimSpace(req.PrivateKeyHex) != "" {
+		writeError(w, http.StatusBadRequest, "Security policy: privateKeyHex is forbidden; sign swaps locally with ML-DSA-65")
+		return
+	}
+	fromNorm := strings.ToUpper(strings.TrimSpace(req.FromToken))
+	toNorm := strings.ToUpper(strings.TrimSpace(req.ToToken))
+	var addr string
+	if fromNorm == "QCN" || fromNorm == "QTM" {
+		if req.SignedTx == nil {
+			writeError(w, http.StatusBadRequest, "device-signed transaction (signedTx) is required for QTM/QCN swaps")
+			return
+		}
+		addr = strings.TrimSpace(req.SignedTx.From)
+	} else {
+		amtStr := strings.TrimSpace(req.AmountInStr)
+		if amtStr == "" {
+			amtStr = strconv.FormatFloat(req.AmountIn, 'f', -1, 64)
+		}
+		msg := fmt.Sprintf("swap-token|%s|%s|%s|%s|%d|%s", strings.TrimSpace(req.Address), fromNorm, toNorm, amtStr, req.Timestamp, strings.TrimSpace(req.ActionNonce))
+		verifiedAddr, err := s.sec.VerifySignedAction(req.PublicKeyHex, req.SignatureHex, strings.TrimSpace(req.Address), msg, req.Timestamp, req.ActionNonce)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, err.Error())
+			return
+		}
+		addr = verifiedAddr
+	}
+	rec, tx, blk, bal, err := s.node.ExecuteSwapSigned(req.SignedTx, addr, req.FromToken, req.ToToken, req.AmountIn)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	acct, _ := s.node.GetAccount(swapRec.Address)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"swap":        swapRec,
+		"swap":        rec,
 		"transaction": tx,
 		"block":       blk,
-		"balances":    bals,
-		"account":     acct,
+		"balances":    bal,
 	})
-}
-
-func (s *Server) handleSwapBalances(w http.ResponseWriter, r *http.Request) {
-	addr := strings.TrimSpace(r.URL.Query().Get("address"))
-	bals, err := s.node.GetSwapBalances(addr)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, bals)
 }

@@ -75,10 +75,14 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	res, err := s.auth.Login(ident, req.Password)
 	if err != nil {
 		code := http.StatusUnauthorized
+		errCode := "INVALID_CREDENTIALS"
 		if errors.Is(err, auth.ErrRateLimited) {
 			code = http.StatusTooManyRequests
+			errCode = "RATE_LIMITED"
+		} else if errors.Is(err, auth.ErrAccountNotFound) {
+			errCode = "ACCOUNT_NOT_FOUND"
 		}
-		writeError(w, code, err.Error())
+		writeJSON(w, code, map[string]any{"error": err.Error(), "code": errCode})
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -220,32 +224,11 @@ func (s *Server) handleAuthChangePassword(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Password updated and bound wallet re-encrypted"})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Password updated"})
 }
 
 func (s *Server) handleAuthExportKey(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "POST required")
-		return
-	}
-	u, _, err := s.currentUser(r)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, err.Error())
-		return
-	}
-	var req struct {
-		Password string `json:"password"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return
-	}
-	res, err := s.auth.ExportWalletKey(u.ID, req.Password)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
+	writeError(w, http.StatusGone, "Non-custodial wallet: your private key is stored only on your device and never on the server. Export it locally from your device wallet.")
 }
 
 func (s *Server) handleKYCSubmit(w http.ResponseWriter, r *http.Request) {
@@ -341,4 +324,38 @@ func (s *Server) handleAdminKYCReview(w http.ResponseWriter, r *http.Request) {
 		"ok":         true,
 		"submission": rec,
 	})
+}
+
+func (s *Server) handleAuthResetPassword(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	var req struct {
+		Identifier    string `json:"identifier"`
+		PrivateKeyHex string `json:"privateKeyHex"`
+		NewPassword   string `json:"newPassword"`
+		PublicKeyHex  string `json:"publicKeyHex"`
+		Timestamp     int64  `json:"timestamp"`
+		ActionNonce   string `json:"actionNonce"`
+		SignatureHex  string `json:"signatureHex"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if strings.TrimSpace(req.PrivateKeyHex) != "" {
+		writeError(w, http.StatusBadRequest, auth.ErrNonCustodial.Error())
+		return
+	}
+	res, err := s.auth.ResetPassword(req.Identifier, req.NewPassword, req.PublicKeyHex, req.Timestamp, req.ActionNonce, req.SignatureHex)
+	if err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, auth.ErrAccountNotFound) {
+			code = http.StatusNotFound
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
