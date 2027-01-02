@@ -1017,6 +1017,35 @@ func (s *Store) ChangePassword(userID, currentPassword, newPassword string) erro
 	return s.saveLocked()
 }
 
+func (s *Store) DeleteAccount(userID, password string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	u, exists := s.users[userID]
+	if !exists {
+		return ErrUserNotFound
+	}
+	if !verifyPassword(password, u.PasswordSaltHex, u.PasswordHashHex) {
+		return errors.New("password is incorrect")
+	}
+
+	delete(s.emailIndex, strings.ToLower(strings.TrimSpace(u.Email)))
+	if u.Phone != "" {
+		delete(s.phoneIndex, NormalizePhone(u.Phone))
+	}
+	if u.WalletAddress != "" {
+		delete(s.walletIndex, strings.ToLower(strings.TrimSpace(u.WalletAddress)))
+	}
+	delete(s.kycs, userID)
+	for sid, sess := range s.sessions {
+		if sess != nil && sess.UserID == userID {
+			delete(s.sessions, sid)
+		}
+	}
+	delete(s.users, userID)
+	return s.saveLocked()
+}
+
 func (s *Store) ExportWalletKey(userID, password string) (map[string]any, error) {
 	return nil, ErrNonCustodial
 }
