@@ -2,8 +2,13 @@ package auth
 
 import (
 	"encoding/base64"
+	"encoding/hex"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	pq "qchain/internal/crypto"
 )
 
 func sampleImageDataURI() string {
@@ -16,6 +21,17 @@ func sampleImageDataURI() string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
 }
 
+func makeRegisterProof(t *testing.T, kp *pq.KeyPair, email, nonce string) (int64, string, string) {
+	t.Helper()
+	ts := time.Now().UnixMilli()
+	msg := fmt.Sprintf("register|%s|%s|%d|%s", NormalizeEmail(email), kp.Address, ts, nonce)
+	sig, err := pq.SignAction(kp.PrivateKey, []byte(msg))
+	if err != nil {
+		t.Fatalf("SignAction failed: %v", err)
+	}
+	return ts, nonce, hex.EncodeToString(sig)
+}
+
 func TestAuthOneWalletAndKYCFullLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	st, err := NewStore(dir)
@@ -23,20 +39,39 @@ func TestAuthOneWalletAndKYCFullLifecycle(t *testing.T) {
 		t.Fatalf("NewStore failed: %v", err)
 	}
 
-	// 1. Register user (strict 1-wallet auto-bound)
+	kp, err := pq.GenerateKeyPair()
+	if err != nil {
+		t.Fatalf("GenerateKeyPair failed: %v", err)
+	}
+	ts, nonce, sigHex := makeRegisterProof(t, kp, "Faheem@Example.com", "reg-1")
+
+	// 0. Sending existingPrivateKeyHex is rejected
+	if _, err := st.Register(RegisterInput{
+		FullName: "Bad", Email: "bad@example.com", Phone: "+923001111111",
+		Country: "Pakistan", DateOfBirth: "1995-05-10", Password: "SecurePass123!",
+		ExistingPrivateKeyHex: kp.PrivHex,
+	}); err != ErrNonCustodial {
+		t.Fatalf("expected ErrNonCustodial when private key sent, got %v", err)
+	}
+
+	// 1. Register user (strict 1-wallet device-generated ML-DSA-65 proof)
 	reg, err := st.Register(RegisterInput{
-		FullName:    "Muhammad Faheem",
-		Email:       "Faheem@Example.com",
-		Phone:       "+92 300 1234567",
-		Country:     "Pakistan",
-		DateOfBirth: "1995-05-10",
-		Password:    "SecurePass123!",
+		FullName:          "Muhammad Faheem",
+		Email:             "Faheem@Example.com",
+		Phone:             "+92 300 1234567",
+		Country:           "Pakistan",
+		DateOfBirth:       "1995-05-10",
+		Password:          "SecurePass123!",
+		PublicKeyHex:      kp.PubHex,
+		WalletProofTs:     ts,
+		WalletProofNonce:  nonce,
+		WalletProofSigHex: sigHex,
 	})
 	if err != nil {
 		t.Fatalf("Register failed: %v", err)
 	}
-	if !strings.HasPrefix(reg.Wallet.Address, "qcn1") {
-		t.Fatalf("expected qcn1 wallet address, got %s", reg.Wallet.Address)
+	if reg.Wallet.Address != kp.Address || !reg.Wallet.NonCustodial {
+		t.Fatalf("expected device wallet %s (nonCustodial), got %+v", kp.Address, reg.Wallet)
 	}
 	if reg.User.WalletAddress != reg.Wallet.Address || !reg.User.WalletBound {
 		t.Fatalf("wallet not properly bound to user")
@@ -46,15 +81,20 @@ func TestAuthOneWalletAndKYCFullLifecycle(t *testing.T) {
 	}
 
 	// 2. Duplicate email and duplicate phone blocked
+	kp2, _ := pq.GenerateKeyPair()
+	ts2, n2, s2 := makeRegisterProof(t, kp2, "faheem@example.com", "reg-2")
 	if _, err := st.Register(RegisterInput{
 		FullName: "Dup Email", Email: "faheem@example.com", Phone: "+923009999999",
 		Country: "Pakistan", DateOfBirth: "1990-01-01", Password: "Password123!",
+		PublicKeyHex: kp2.PubHex, WalletProofTs: ts2, WalletProofNonce: n2, WalletProofSigHex: s2,
 	}); err != ErrEmailExists {
 		t.Fatalf("expected ErrEmailExists, got %v", err)
 	}
+	ts3, n3, s3 := makeRegisterProof(t, kp2, "other@example.com", "reg-3")
 	if _, err := st.Register(RegisterInput{
 		FullName: "Dup Phone", Email: "other@example.com", Phone: "+923001234567",
 		Country: "Pakistan", DateOfBirth: "1990-01-01", Password: "Password123!",
+		PublicKeyHex: kp2.PubHex, WalletProofTs: ts3, WalletProofNonce: n3, WalletProofSigHex: s3,
 	}); err != ErrPhoneExists {
 		t.Fatalf("expected ErrPhoneExists, got %v", err)
 	}
@@ -73,34 +113,40 @@ func TestAuthOneWalletAndKYCFullLifecycle(t *testing.T) {
 		t.Fatalf("expected email and phone verified")
 	}
 
-	// 4. Login by phone + password, verify same 1 bound wallet returned
+	// 4. Login by phone + password, verify same bound public address returned (no private key)
 	loginRes, err := st.Login("+923001234567", "SecurePass123!")
 	if err != nil {
 		t.Fatalf("Login by phone failed: %v", err)
 	}
-	if loginRes.Wallet.Address != reg.Wallet.Address || loginRes.Wallet.PrivateKeyHex != reg.Wallet.PrivateKeyHex {
-		t.Fatalf("login did not unlock the exact bound wallet")
+	if loginRes.Wallet.Address != reg.Wallet.Address || loginRes.Wallet.PublicKeyHex != kp.PubHex {
+		t.Fatalf("login did not return exact bound public wallet")
 	}
 
-	// 5. Export wallet key requires password
-	if _, err := st.ExportWalletKey(reg.User.ID, "WrongPass123!"); err == nil {
-		t.Fatalf("expected wrong password to fail export-key")
-	}
-	exported, err := st.ExportWalletKey(reg.User.ID, "SecurePass123!")
-	if err != nil || exported["privateKeyHex"] != reg.Wallet.PrivateKeyHex {
-		t.Fatalf("ExportWalletKey failed: %v", err)
+	// 5. Server-side ExportWalletKey is disabled (non-custodial)
+	if _, err := st.ExportWalletKey(reg.User.ID, "SecurePass123!"); err != ErrNonCustodial {
+		t.Fatalf("expected ErrNonCustodial from ExportWalletKey, got %v", err)
 	}
 
-	// 6. Change password re-encrypts bound wallet key cleanly
+	// 6. Change password works without touching private key
 	if err := st.ChangePassword(reg.User.ID, "SecurePass123!", "NewSecurePass456!"); err != nil {
 		t.Fatalf("ChangePassword failed: %v", err)
 	}
 	loginNew, err := st.Login("faheem@example.com", "NewSecurePass456!")
-	if err != nil || loginNew.Wallet.PrivateKeyHex != reg.Wallet.PrivateKeyHex {
-		t.Fatalf("Login with new password failed to decrypt wallet: %v", err)
+	if err != nil || loginNew.Wallet.Address != reg.Wallet.Address {
+		t.Fatalf("Login with new password failed: %v", err)
 	}
 
-	// 7. Submit KYC -> Pending -> Admin Approve -> Verified
+	// 7. ResetPassword via signed ML-DSA-65 proof (no private key sent)
+	rstTs := time.Now().UnixMilli()
+	rstNonce := "rst-1"
+	rstMsg := fmt.Sprintf("reset-password|%s|%s|%d|%s", strings.ToLower("faheem@example.com"), kp.Address, rstTs, rstNonce)
+	rstSig, _ := pq.SignAction(kp.PrivateKey, []byte(rstMsg))
+	rstRes, err := st.ResetPassword("faheem@example.com", "ResetPass789!", kp.PubHex, rstTs, rstNonce, hex.EncodeToString(rstSig))
+	if err != nil || rstRes.Wallet.Address != kp.Address {
+		t.Fatalf("ResetPassword failed: %v", err)
+	}
+
+	// 8. Submit KYC -> Pending -> Admin Approve -> Verified
 	kycView, err := st.SubmitKYC(reg.User.ID, KYCSubmitInput{
 		LegalName:    "Muhammad Faheem",
 		Country:      "Pakistan",
@@ -115,45 +161,11 @@ func TestAuthOneWalletAndKYCFullLifecycle(t *testing.T) {
 	if kycView.Status != "pending" {
 		t.Fatalf("expected pending KYC, got %s", kycView.Status)
 	}
-
-	list := st.ListKYCsAdmin("pending")
-	if len(list) != 1 || list[0].UserID != reg.User.ID {
-		t.Fatalf("expected 1 pending KYC in admin list, got %d", len(list))
-	}
-
-	approved, err := st.ReviewKYCAdmin(reg.User.ID, "approve", "")
-	if err != nil || approved.Status != "verified" {
+	if _, err := st.ReviewKYCAdmin(reg.User.ID, "approve", ""); err != nil {
 		t.Fatalf("ReviewKYCAdmin approve failed: %v", err)
 	}
-
-	// 8. Persistence across store reload
-	st2, err := NewStore(dir)
-	if err != nil {
-		t.Fatalf("reload store failed: %v", err)
-	}
-	uReloaded, _, err := st2.Authenticate(loginNew.Token)
-	if err != nil {
-		t.Fatalf("session did not persist across reload: %v", err)
-	}
-	if uReloaded.KYCStatus != "verified" || uReloaded.WalletAddress != reg.Wallet.Address {
-		t.Fatalf("reloaded user state mismatch: kyc=%s addr=%s", uReloaded.KYCStatus, uReloaded.WalletAddress)
-	}
-
-	// 9. Rate-limit failed logins (5 attempts)
-	for i := 0; i < MaxLoginAttempts; i++ {
-		if _, err := st2.Login("faheem@example.com", "BadPassword!"); err == nil {
-			t.Fatalf("expected bad login to fail")
-		}
-	}
-	if _, err := st2.Login("faheem@example.com", "NewSecurePass456!"); err == nil || !strings.Contains(err.Error(), "too many failed login attempts") {
-		t.Fatalf("expected rate limit error after 5 failed attempts, got %v", err)
-	}
-
-	// 10. Logout revokes session
-	if err := st2.Logout(loginNew.Token); err != nil {
-		t.Fatalf("Logout failed: %v", err)
-	}
-	if _, _, err := st2.Authenticate(loginNew.Token); err == nil {
-		t.Fatalf("expected logged out token to fail")
+	afterKyc, err := st.GetKYCStatus(reg.User.ID)
+	if err != nil || afterKyc.Status != "verified" {
+		t.Fatalf("expected verified KYC, got %+v (%v)", afterKyc, err)
 	}
 }

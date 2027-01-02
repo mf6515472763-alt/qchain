@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	DefaultAdminKey     = "QCHAIN-ADMIN-2026"
+	// Admin key must be set via QCHAIN_ADMIN_KEY environment variable; no hardcoded default fallback.
 	SessionTTL          = 30 * 24 * time.Hour
 	VerifyCodeTTL       = 15 * time.Minute
 	LoginWindow         = 15 * time.Minute
@@ -40,6 +40,7 @@ var (
 	ErrEmailExists      = errors.New("an account with this email already exists")
 	ErrPhoneExists      = errors.New("an account with this phone number already exists")
 	ErrInvalidCreds     = errors.New("invalid email/phone or password")
+	ErrAccountNotFound  = errors.New("no account found for this email/phone — tap Create Account to register")
 	ErrRateLimited      = errors.New("too many failed login attempts; please try again later")
 	ErrUnauthorized     = errors.New("unauthorized: please sign in")
 	ErrUserNotFound     = errors.New("user not found")
@@ -47,6 +48,7 @@ var (
 	ErrCodeExpired      = errors.New("verification code has expired; please request a new code")
 	ErrKYCNotFound      = errors.New("KYC submission not found")
 	ErrOneWalletPerUser = errors.New("1 account = 1 wallet policy: your account is permanently bound to a single quantum wallet")
+	ErrNonCustodial     = errors.New("non-custodial wallet: private keys stay on your device and are never stored on or sent to the server")
 )
 
 type User struct {
@@ -116,10 +118,10 @@ func (u *User) Public() PublicUser {
 }
 
 type WalletBundle struct {
-	Address       string `json:"address"`
-	PublicKeyHex  string `json:"publicKeyHex"`
-	PrivateKeyHex string `json:"privateKeyHex"`
-	CryptoSpec    string `json:"cryptoSpec"`
+	Address      string `json:"address"`
+	PublicKeyHex string `json:"publicKeyHex"`
+	CryptoSpec   string `json:"cryptoSpec"`
+	NonCustodial bool   `json:"nonCustodial"`
 }
 
 type Session struct {
@@ -160,12 +162,18 @@ type KYCStatusView struct {
 }
 
 type RegisterInput struct {
-	FullName    string `json:"fullName"`
-	Email       string `json:"email"`
-	Phone       string `json:"phone"`
-	Country     string `json:"country"`
-	DateOfBirth string `json:"dateOfBirth"`
-	Password    string `json:"password"`
+	FullName              string `json:"fullName"`
+	Email                 string `json:"email"`
+	Phone                 string `json:"phone"`
+	Country               string `json:"country"`
+	DateOfBirth           string `json:"dateOfBirth"`
+	Password              string `json:"password"`
+	PublicKeyHex          string `json:"publicKeyHex"`
+	WalletProofTs         int64  `json:"walletProofTs"`
+	WalletProofNonce      string `json:"walletProofNonce"`
+	WalletProofSigHex     string `json:"walletProofSigHex"`
+	ExistingPrivateKeyHex string `json:"existingPrivateKeyHex,omitempty"`
+	PrivateKeyHex         string `json:"privateKeyHex,omitempty"`
 }
 
 type RegisterResult struct {
@@ -222,6 +230,7 @@ type Store struct {
 	kycs        map[string]*KYCRecord
 
 	failedLogins map[string][]time.Time
+	seenProofs   map[string]time.Time
 }
 
 func NewStore(dataDir string) (*Store, error) {
@@ -241,9 +250,6 @@ func NewStore(dataDir string) (*Store, error) {
 	}
 
 	adminKey := strings.TrimSpace(os.Getenv("QCHAIN_ADMIN_KEY"))
-	if adminKey == "" {
-		adminKey = DefaultAdminKey
-	}
 
 	s := &Store{
 		dataDir:      dataDir,
@@ -257,6 +263,7 @@ func NewStore(dataDir string) (*Store, error) {
 		sessions:     make(map[string]*Session),
 		kycs:         make(map[string]*KYCRecord),
 		failedLogins: make(map[string][]time.Time),
+		seenProofs:   make(map[string]time.Time),
 	}
 
 	if err := s.load(); err != nil {
@@ -568,6 +575,44 @@ func sendVerificationEmailSMTP(toEmail, fullName, code string) (sent bool, err e
 	return true, nil
 }
 
+func (s *Store) verifyWalletActionProofLocked(pubKeyHex, expectedMsg string, ts int64, nonce, sigHex string) (string, string, error) {
+	addr, pubBytes, err := pq.DeriveAddressFromPubHex(pubKeyHex)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid wallet public key: %w", err)
+	}
+	if strings.TrimSpace(nonce) == "" {
+		return "", "", errors.New("wallet proof nonce is required")
+	}
+	nowMs := time.Now().UnixMilli()
+	diff := nowMs - ts
+	if diff < 0 {
+		diff = -diff
+	}
+	if ts <= 0 || diff > int64((5*time.Minute)/time.Millisecond) {
+		return "", "", errors.New("wallet proof timestamp expired or out of window")
+	}
+	sigBytes, err := hex.DecodeString(strings.TrimPrefix(strings.TrimSpace(sigHex), "0x"))
+	if err != nil || len(sigBytes) != pq.SignatureSize {
+		return "", "", errors.New("invalid ML-DSA-65 proof signature")
+	}
+	if !pq.VerifyAction(pubBytes, []byte(expectedMsg), sigBytes) {
+		return "", "", errors.New("ML-DSA-65 wallet ownership proof verification failed")
+	}
+	// Replay protection
+	cutoff := time.Now().Add(-10 * time.Minute)
+	for k, t := range s.seenProofs {
+		if t.Before(cutoff) {
+			delete(s.seenProofs, k)
+		}
+	}
+	replayKey := addr + "|" + nonce
+	if _, seen := s.seenProofs[replayKey]; seen {
+		return "", "", errors.New("wallet proof nonce already used")
+	}
+	s.seenProofs[replayKey] = time.Now()
+	return addr, hex.EncodeToString(pubBytes), nil
+}
+
 func (s *Store) Register(in RegisterInput) (*RegisterResult, error) {
 	fullName := strings.TrimSpace(in.FullName)
 	email := NormalizeEmail(in.Email)
@@ -605,19 +650,25 @@ func (s *Store) Register(in RegisterInput) (*RegisterResult, error) {
 		return nil, ErrPhoneExists
 	}
 
-	kp, err := pq.GenerateKeyPair()
+	if strings.TrimSpace(in.ExistingPrivateKeyHex) != "" || strings.TrimSpace(in.PrivateKeyHex) != "" {
+		return nil, ErrNonCustodial
+	}
+	derivedAddr, _, err := pq.DeriveAddressFromPubHex(in.PublicKeyHex)
 	if err != nil {
-		return nil, fmt.Errorf("generate quantum wallet: %w", err)
+		return nil, fmt.Errorf("valid device-generated ML-DSA-65 publicKeyHex is required: %w", err)
+	}
+	proofMsg := fmt.Sprintf("register|%s|%s|%d|%s", email, derivedAddr, in.WalletProofTs, strings.TrimSpace(in.WalletProofNonce))
+	walletAddr, walletPubHex, err := s.verifyWalletActionProofLocked(in.PublicKeyHex, proofMsg, in.WalletProofTs, in.WalletProofNonce, in.WalletProofSigHex)
+	if err != nil {
+		return nil, err
+	}
+	if _, taken := s.walletIndex[walletAddr]; taken {
+		return nil, ErrOneWalletPerUser
 	}
 
 	pwSalt, pwHash, err := hashPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
-	}
-
-	wSalt, wNonce, wCipher, err := s.encryptWalletPriv(kp.PrivHex, password)
-	if err != nil {
-		return nil, fmt.Errorf("encrypt wallet key: %w", err)
 	}
 
 	code, err := generateSixDigitCode()
@@ -639,12 +690,9 @@ func (s *Store) Register(in RegisterInput) (*RegisterResult, error) {
 		DateOfBirth:         dob,
 		PasswordSaltHex:     pwSalt,
 		PasswordHashHex:     pwHash,
-		WalletAddress:       kp.Address,
-		WalletPublicKeyHex:  kp.PubHex,
+		WalletAddress:       walletAddr,
+		WalletPublicKeyHex:  walletPubHex,
 		WalletCryptoSpec:    pq.CryptoStandard,
-		WalletSaltHex:       wSalt,
-		WalletPrivEncHex:    wCipher,
-		WalletPrivNonceHex:  wNonce,
 		EmailVerified:       false,
 		PhoneVerified:       false,
 		VerifyCode:          code,
@@ -675,10 +723,10 @@ func (s *Store) Register(in RegisterInput) (*RegisterResult, error) {
 		User:           u.Public(),
 		SMTPConfigured: smtpSent,
 		Wallet: WalletBundle{
-			Address:       kp.Address,
-			PublicKeyHex:  kp.PubHex,
-			PrivateKeyHex: kp.PrivHex,
-			CryptoSpec:    pq.CryptoStandard,
+			Address:      walletAddr,
+			PublicKeyHex: walletPubHex,
+			CryptoSpec:   pq.CryptoStandard,
+			NonCustodial: true,
 		},
 	}
 	if smtpSent {
@@ -751,17 +799,16 @@ func (s *Store) Login(identifier, password string) (*LoginResult, error) {
 		return nil, fmt.Errorf("%w (try again in ~%d min)", ErrRateLimited, waitMins)
 	}
 
-	if u == nil || !verifyPassword(password, u.PasswordSaltHex, u.PasswordHashHex) {
+	if u == nil {
+		s.failedLogins[rateKey] = append(attempts, now)
+		return nil, ErrAccountNotFound
+	}
+	if !verifyPassword(password, u.PasswordSaltHex, u.PasswordHashHex) {
 		s.failedLogins[rateKey] = append(attempts, now)
 		return nil, ErrInvalidCreds
 	}
 
 	delete(s.failedLogins, rateKey)
-
-	privHex, err := s.decryptWalletPriv(u, password)
-	if err != nil {
-		return nil, fmt.Errorf("unlock bound wallet: %w", err)
-	}
 
 	token, exp, err := s.createSessionLocked(u.ID)
 	if err != nil {
@@ -776,10 +823,10 @@ func (s *Store) Login(identifier, password string) (*LoginResult, error) {
 		ExpiresAt: exp,
 		User:      u.Public(),
 		Wallet: WalletBundle{
-			Address:       u.WalletAddress,
-			PublicKeyHex:  u.WalletPublicKeyHex,
-			PrivateKeyHex: privHex,
-			CryptoSpec:    u.WalletCryptoSpec,
+			Address:      u.WalletAddress,
+			PublicKeyHex: u.WalletPublicKeyHex,
+			CryptoSpec:   u.WalletCryptoSpec,
+			NonCustodial: true,
 		},
 	}, nil
 }
@@ -955,67 +1002,23 @@ func (s *Store) ChangePassword(userID, currentPassword, newPassword string) erro
 		return errors.New("current password is incorrect")
 	}
 
-	privHex, err := s.decryptWalletPriv(u, currentPassword)
-	if err != nil {
-		return fmt.Errorf("unlock wallet key for re-encryption: %w", err)
-	}
-
 	pwSalt, pwHash, err := hashPassword(newPassword)
-	if err != nil {
-		return err
-	}
-	wSalt, wNonce, wCipher, err := s.encryptWalletPriv(privHex, newPassword)
 	if err != nil {
 		return err
 	}
 
 	u.PasswordSaltHex = pwSalt
 	u.PasswordHashHex = pwHash
-	u.WalletSaltHex = wSalt
-	u.WalletPrivNonceHex = wNonce
-	u.WalletPrivEncHex = wCipher
+	u.WalletSaltHex = ""
+	u.WalletPrivNonceHex = ""
+	u.WalletPrivEncHex = ""
 	u.UpdatedAt = time.Now().UTC()
 
 	return s.saveLocked()
 }
 
 func (s *Store) ExportWalletKey(userID, password string) (map[string]any, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	u, exists := s.users[userID]
-	if !exists {
-		return nil, ErrUserNotFound
-	}
-	if !verifyPassword(password, u.PasswordSaltHex, u.PasswordHashHex) {
-		return nil, errors.New("incorrect password")
-	}
-	privHex, err := s.decryptWalletPriv(u, password)
-	if err != nil {
-		return nil, err
-	}
-
-	exportedAt := time.Now().UTC().Format(time.RFC3339)
-	backupObj := map[string]any{
-		"walletType":    "QChain Post-Quantum Bound Wallet",
-		"cryptoSpec":    u.WalletCryptoSpec,
-		"address":       u.WalletAddress,
-		"publicKeyHex":  u.WalletPublicKeyHex,
-		"privateKeyHex": privHex,
-		"accountEmail":  u.Email,
-		"exportedAt":    exportedAt,
-	}
-	backupBytes, _ := json.MarshalIndent(backupObj, "", "  ")
-
-	return map[string]any{
-		"address":       u.WalletAddress,
-		"publicKeyHex":  u.WalletPublicKeyHex,
-		"privateKeyHex": privHex,
-		"cryptoSpec":    u.WalletCryptoSpec,
-		"accountEmail":  u.Email,
-		"exportedAt":    exportedAt,
-		"backupJson":    string(backupBytes),
-	}, nil
+	return nil, ErrNonCustodial
 }
 
 func isValidIDType(t string) bool {
@@ -1110,9 +1113,9 @@ func (s *Store) SubmitKYC(userID string, in KYCSubmitInput) (*KYCStatusView, err
 		LegalName:     legalName,
 		Country:       country,
 		IDType:        idType,
-		IDNumber:      idNumber,
-		IDFrontImage:  strings.TrimSpace(in.IDFrontImage),
-		SelfieImage:   strings.TrimSpace(in.SelfieImage),
+		IDNumber:      s.encryptKYCField(idNumber),
+		IDFrontImage:  s.encryptKYCField(strings.TrimSpace(in.IDFrontImage)),
+		SelfieImage:   s.encryptKYCField(strings.TrimSpace(in.SelfieImage)),
 		Status:        "pending",
 		SubmittedAt:   now,
 	}
@@ -1123,11 +1126,62 @@ func (s *Store) SubmitKYC(userID string, in KYCSubmitInput) (*KYCStatusView, err
 	if err := s.saveLocked(); err != nil {
 		return nil, err
 	}
-	view := toKYCStatusView(rec)
+	view := s.toKYCStatusView(rec)
 	return &view, nil
 }
 
-func toKYCStatusView(rec *KYCRecord) KYCStatusView {
+const kycEncPrefix = "enc:v1:"
+
+func (s *Store) encryptKYCField(plain string) string {
+	if plain == "" || strings.HasPrefix(plain, kycEncPrefix) {
+		return plain
+	}
+	block, err := aes.NewCipher(s.serverSecret)
+	if err != nil {
+		return plain
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return plain
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return plain
+	}
+	ct := gcm.Seal(nil, nonce, []byte(plain), nil)
+	return kycEncPrefix + hex.EncodeToString(nonce) + ":" + hex.EncodeToString(ct)
+}
+
+func (s *Store) decryptKYCField(val string) string {
+	if !strings.HasPrefix(val, kycEncPrefix) {
+		return val
+	}
+	rest := strings.TrimPrefix(val, kycEncPrefix)
+	parts := strings.SplitN(rest, ":", 2)
+	if len(parts) != 2 {
+		return ""
+	}
+	nonce, err1 := hex.DecodeString(parts[0])
+	ct, err2 := hex.DecodeString(parts[1])
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	block, err := aes.NewCipher(s.serverSecret)
+	if err != nil {
+		return ""
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return ""
+	}
+	pt, err := gcm.Open(nil, nonce, ct, nil)
+	if err != nil {
+		return ""
+	}
+	return string(pt)
+}
+
+func (s *Store) toKYCStatusView(rec *KYCRecord) KYCStatusView {
 	if rec == nil {
 		return KYCStatusView{Status: "unverified"}
 	}
@@ -1136,7 +1190,7 @@ func toKYCStatusView(rec *KYCRecord) KYCStatusView {
 		LegalName:       rec.LegalName,
 		Country:         rec.Country,
 		IDType:          rec.IDType,
-		IDNumberMasked:  maskIDNumber(rec.IDNumber),
+		IDNumberMasked:  maskIDNumber(s.decryptKYCField(rec.IDNumber)),
 		SubmittedAt:     rec.SubmittedAt,
 		ReviewedAt:      rec.ReviewedAt,
 		RejectionReason: rec.RejectionReason,
@@ -1152,7 +1206,7 @@ func (s *Store) GetKYCStatus(userID string) (*KYCStatusView, error) {
 	if _, exists := s.users[userID]; !exists {
 		return nil, ErrUserNotFound
 	}
-	view := toKYCStatusView(s.kycs[userID])
+	view := s.toKYCStatusView(s.kycs[userID])
 	return &view, nil
 }
 
@@ -1167,6 +1221,9 @@ func (s *Store) ListKYCsAdmin(statusFilter string) []*KYCRecord {
 			continue
 		}
 		cp := *rec
+		cp.IDNumber = s.decryptKYCField(rec.IDNumber)
+		cp.IDFrontImage = s.decryptKYCField(rec.IDFrontImage)
+		cp.SelfieImage = s.decryptKYCField(rec.SelfieImage)
 		out = append(out, &cp)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -1212,4 +1269,67 @@ func (s *Store) ReviewKYCAdmin(userID, action, reason string) (*KYCRecord, error
 	}
 	cp := *rec
 	return &cp, nil
+}
+
+func (s *Store) ResetPassword(identifier, newPassword, pubKeyHex string, ts int64, nonce, sigHex string) (*LoginResult, error) {
+	identifier = strings.TrimSpace(identifier)
+	if identifier == "" {
+		return nil, errors.New("email or phone is required")
+	}
+	if len(newPassword) < 8 {
+		return nil, errors.New("new password must be at least 8 characters")
+	}
+	derivedAddr, _, err := pq.DeriveAddressFromPubHex(pubKeyHex)
+	if err != nil {
+		return nil, errors.New("valid ML-DSA-65 public key is required to reset password")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	u := s.findUserByIdentifierLocked(identifier)
+	if u == nil {
+		return nil, ErrAccountNotFound
+	}
+	if u.WalletAddress != derivedAddr {
+		return nil, errors.New("wallet public key does not match the bound wallet for this account")
+	}
+
+	proofMsg := fmt.Sprintf("reset-password|%s|%s|%d|%s", strings.ToLower(identifier), derivedAddr, ts, strings.TrimSpace(nonce))
+	_, walletPubHex, err := s.verifyWalletActionProofLocked(pubKeyHex, proofMsg, ts, nonce, sigHex)
+	if err != nil {
+		return nil, err
+	}
+
+	pwSalt, pwHash, err := hashPassword(newPassword)
+	if err != nil {
+		return nil, err
+	}
+	u.PasswordSaltHex = pwSalt
+	u.PasswordHashHex = pwHash
+	u.WalletPublicKeyHex = walletPubHex
+	u.WalletSaltHex = ""
+	u.WalletPrivNonceHex = ""
+	u.WalletPrivEncHex = ""
+	u.UpdatedAt = time.Now().UTC()
+	delete(s.failedLogins, u.ID)
+
+	token, exp, err := s.createSessionLocked(u.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveLocked(); err != nil {
+		return nil, err
+	}
+	return &LoginResult{
+		Token:     token,
+		ExpiresAt: exp,
+		User:      u.Public(),
+		Wallet: WalletBundle{
+			Address:      u.WalletAddress,
+			PublicKeyHex: u.WalletPublicKeyHex,
+			CryptoSpec:   u.WalletCryptoSpec,
+			NonCustodial: true,
+		},
+	}, nil
 }
