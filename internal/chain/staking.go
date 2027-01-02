@@ -34,7 +34,15 @@ func defaultStakePools() []*StakePool {
 			LockDays:    90,
 			APY:         42.0,
 			MinStakeQCN: 10.0,
-			Description: "Maximum post-quantum conviction vault earning 42% APY.",
+			Description: "High-yield 90-day post-quantum lock vault earning 42% APY.",
+		},
+		{
+			ID:          "quantum-180d",
+			Name:        "180-Day Quantum Vault",
+			LockDays:    180,
+			APY:         55.0,
+			MinStakeQCN: 25.0,
+			Description: "Long-term 180-day post-quantum conviction vault earning 55% APY.",
 		},
 	}
 }
