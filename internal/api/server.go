@@ -146,6 +146,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/auth/change-password", s.handleAuthChangePassword)
 	s.mux.HandleFunc("/api/auth/reset-password", s.handleAuthResetPassword)
 	s.mux.HandleFunc("/api/auth/export-key", s.handleAuthExportKey)
+	s.mux.HandleFunc("/api/auth/delete-account", s.handleAuthDeleteAccount)
 	s.mux.HandleFunc("/api/kyc/submit", s.handleKYCSubmit)
 	s.mux.HandleFunc("/api/kyc/status", s.handleKYCStatus)
 	s.mux.HandleFunc("/api/admin/kyc", s.handleAdminKYCList)
@@ -385,7 +386,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	st := s.node.GetStats()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":          true,
-		"version":             "2.8.2",
+		"version":             "2.9.2",
 		"nonCustodial":        true,
 		"stakingVaultAddress": s.node.StakingVaultAddress(),
 		"dexVaultAddress":     s.node.DexVaultAddress(),
