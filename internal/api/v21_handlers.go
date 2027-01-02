@@ -439,7 +439,7 @@ func (s *Server) handleV21BridgeTransfer(w http.ResponseWriter, r *http.Request)
 	if req.FromChain == "QCOIN Chain" {
 		if acct.Balances[req.Asset] < req.Amount {
 			s.v2.mu.Unlock()
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", req.Asset))
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", apiDisplayNativeCoin(req.Asset)))
 			return
 		}
 		acct.Balances[req.Asset] = v2Round(acct.Balances[req.Asset]-req.Amount, 6)
@@ -448,7 +448,7 @@ func (s *Server) handleV21BridgeTransfer(w http.ResponseWriter, r *http.Request)
 	} else {
 		if acct.Balances[req.Asset] < req.Amount {
 			s.v2.mu.Unlock()
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", req.Asset))
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", apiDisplayNativeCoin(req.Asset)))
 			return
 		}
 		acct.Balances[req.Asset] = v2Round(acct.Balances[req.Asset]-req.Amount, 6)
@@ -693,7 +693,7 @@ func (s *Server) handleV21LaunchpadCommit(w http.ResponseWriter, r *http.Request
 	acct := s.v2.getOrCreateLocked(req.Address)
 	if acct.Balances[payAsset] < req.Amount {
 		s.v2.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", payAsset))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", apiDisplayNativeCoin(payAsset)))
 		return
 	}
 	acct.Balances[payAsset] = v2Round(acct.Balances[payAsset]-req.Amount, 6)

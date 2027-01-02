@@ -279,7 +279,7 @@ func (st *V2Store) getOrCreateLocked(addr string) *V2Account {
 func v2PoolsCatalog() []V2PoolDef {
 	return []V2PoolDef{
 		{ID: "qcoin-qusdt", Pair: "QCOIN/QUSDT", TokenA: "QCOIN", TokenB: "QUSDT", APR: 42.0, TVL: 48250000, FeeBadge: "0% Proton Gas"},
-		{ID: "qcn-qcoin", Pair: "QCN/QCOIN", TokenA: "QCN", TokenB: "QCOIN", APR: 36.0, TVL: 29400000, FeeBadge: "0% Proton Gas"},
+		{ID: "qcn-qcoin", Pair: "QTM/QCOIN", TokenA: "QCN", TokenB: "QCOIN", APR: 36.0, TVL: 29400000, FeeBadge: "0% Proton Gas"},
 		{ID: "qxau-qusdt", Pair: "qXAU/QUSDT", TokenA: "qXAU", TokenB: "QUSDT", APR: 18.0, TVL: 34100000, FeeBadge: "0% Proton Gas"},
 	}
 }
@@ -311,7 +311,7 @@ func (st *V2Store) buildOverviewLocked(acct *V2Account) map[string]any {
 		"version": "2.0.0",
 		"telemetry": map[string]any{
 			"finality":      "0.4s",
-			"protonGas":     "0.00 QCN",
+			"protonGas":     "0.00 QTM",
 			"pqcStatus":     "ML-DSA-65 Active",
 			"tvlUsd":        184620000,
 			"activeAiNodes": 1428,
@@ -393,7 +393,7 @@ func (s *Server) handleV2DefiSwap(w http.ResponseWriter, r *http.Request) {
 	defer s.v2.mu.Unlock()
 	acct := s.v2.getOrCreateLocked(req.Address)
 	if acct.Balances[req.From] < req.Amount {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", req.From))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", apiDisplayNativeCoin(req.From)))
 		return
 	}
 	usdVal := req.Amount * pFrom
@@ -579,7 +579,7 @@ func (s *Server) handleV2RWABuy(w http.ResponseWriter, r *http.Request) {
 	acct := s.v2.getOrCreateLocked(req.Address)
 	payCost := v2Round(req.AmountUSD/v2AssetPrices[req.PayAsset], 6)
 	if acct.Balances[req.PayAsset] < payCost {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", req.PayAsset))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", apiDisplayNativeCoin(req.PayAsset)))
 		return
 	}
 	units := v2Round(req.AmountUSD/rwaPrice, 6)
@@ -710,14 +710,14 @@ func (s *Server) handleV2ProtonSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Asset != "QCOIN" && req.Asset != "QCN" && req.Asset != "QUSDT" {
-		writeError(w, http.StatusBadRequest, "asset must be QCOIN, QCN, or QUSDT")
+		writeError(w, http.StatusBadRequest, "asset must be QCOIN, QTM, or QUSDT")
 		return
 	}
 	s.v2.mu.Lock()
 	defer s.v2.mu.Unlock()
 	acct := s.v2.getOrCreateLocked(req.Address)
 	if acct.Balances[req.Asset] < req.Amount {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", req.Asset))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance", apiDisplayNativeCoin(req.Asset)))
 		return
 	}
 	acct.Balances[req.Asset] = v2Round(acct.Balances[req.Asset]-req.Amount, 6)
@@ -875,9 +875,9 @@ func (s *Server) handleV2AICopilot(w http.ResponseWriter, r *http.Request) {
 			acct.Balances[fromSym] = v2Round(acct.Balances[fromSym]-amt, 6)
 			acct.Balances[toSym] = v2Round(acct.Balances[toSym]+outAmt, 6)
 			action = "swap_executed"
-			reply = fmt.Sprintf("Executed 0-gas AMM swap: %.4f %s → %.4f %s (0.4s finality). New %s balance: %.4f.", amt, fromSym, outAmt, toSym, toSym, acct.Balances[toSym])
+			reply = fmt.Sprintf("Executed 0-gas AMM swap: %.4f %s → %.4f %s (0.4s finality). New %s balance: %.4f.", amt, apiDisplayNativeCoin(fromSym), outAmt, apiDisplayNativeCoin(toSym), apiDisplayNativeCoin(toSym), acct.Balances[apiDisplayNativeCoin(toSym)])
 		} else {
-			reply = fmt.Sprintf("Could not execute swap (%s → %s). Check asset symbols and available balance.", fromSym, toSym)
+			reply = fmt.Sprintf("Could not execute swap (%s → %s). Check asset symbols and available balance.", apiDisplayNativeCoin(fromSym), apiDisplayNativeCoin(toSym))
 		}
 	} else if strings.Contains(lower, "quantum") || strings.Contains(lower, "pqc") || strings.Contains(lower, "shield") {
 		shield := "ARMED"
@@ -890,10 +890,10 @@ func (s *Server) handleV2AICopilot(w http.ResponseWriter, r *http.Request) {
 		reply = fmt.Sprintf("RWA Vault Summary: %.2f qXAU (Gold), %.2f qTBILL (5.25%% APY), %.2f qPROP (8.90%% APY), %.2f qIPO (Pre-IPO Tech). Claimable RWA yield: $%.2f QUSDT.",
 			acct.Balances["qXAU"], acct.Balances["qTBILL"], acct.Balances["qPROP"], acct.Balances["qIPO"], acct.RWAYieldUSD)
 	} else if strings.Contains(lower, "proton") || strings.Contains(lower, "handle") || strings.Contains(lower, "gas") {
-		reply = fmt.Sprintf("Proton Zero-Gas Identity: @%s (Verified KYC). Gas fee: 0.00 QCN · Sub-second finality: 0.4s · Total transfers: %d.",
+		reply = fmt.Sprintf("Proton Zero-Gas Identity: @%s (Verified KYC). Gas fee: 0.00 QTM · Sub-second finality: 0.4s · Total transfers: %d.",
 			acct.Handle, len(acct.ProtonHistory))
 	} else {
-		reply = fmt.Sprintf("QCOIN AI Copilot online for @%s. Portfolio holds %.2f QCOIN, %.2f QCN, and %.2f QUSDT. Try commands like 'swap 10 QUSDT to QCOIN', 'check quantum status', or 'show my RWA yield'.",
+		reply = fmt.Sprintf("QCOIN AI Copilot online for @%s. Portfolio holds %.2f QCOIN, %.2f QTM, and %.2f QUSDT. Try commands like 'swap 10 QUSDT to QCOIN', 'check quantum status', or 'show my RWA yield'.",
 			acct.Handle, acct.Balances["QCOIN"], acct.Balances["QCN"], acct.Balances["QUSDT"])
 	}
 

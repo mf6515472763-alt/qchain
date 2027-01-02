@@ -160,7 +160,7 @@ contract QRC20Token {
 				{Name: "totalSupply", Mutability: "read", Description: "Read current circulating total supply", Inputs: []V24ABIField{}},
 				{Name: "balanceOf", Mutability: "read", Description: "Read token balance for an address", Inputs: []V24ABIField{{Name: "account", Type: "address", Placeholder: "qcn1... or owner"}}},
 				{Name: "mint", Mutability: "write", Description: "Mint new QRC-20 tokens to a recipient", Inputs: []V24ABIField{{Name: "to", Type: "address", Placeholder: "qcn1... or @user"}, {Name: "amount", Type: "uint256", Placeholder: "25000"}}},
-				{Name: "transfer", Mutability: "write", Description: "Transfer tokens with 0.00 QCN gas", Inputs: []V24ABIField{{Name: "to", Type: "address", Placeholder: "@merchant"}, {Name: "amount", Type: "uint256", Placeholder: "500"}}},
+				{Name: "transfer", Mutability: "write", Description: "Transfer tokens with 0.00 QTM gas", Inputs: []V24ABIField{{Name: "to", Type: "address", Placeholder: "@merchant"}, {Name: "amount", Type: "uint256", Placeholder: "500"}}},
 				{Name: "burn", Mutability: "write", Description: "Burn tokens from caller balance", Inputs: []V24ABIField{{Name: "amount", Type: "uint256", Placeholder: "1000"}}},
 			},
 		},
@@ -479,7 +479,7 @@ func (s *Server) handleV24ZKShield(w http.ResponseWriter, r *http.Request) {
 	}
 	asset := v24NormalizeZKAsset(req.Asset)
 	if asset == "" {
-		writeError(w, http.StatusBadRequest, "unsupported ZK shield asset (use QUSDT, QCOIN, or QCN)")
+		writeError(w, http.StatusBadRequest, "unsupported ZK shield asset (use QUSDT, QCOIN, or QTM)")
 		return
 	}
 	if req.Amount <= 0 {
@@ -491,7 +491,7 @@ func (s *Server) handleV24ZKShield(w http.ResponseWriter, r *http.Request) {
 	acct := s.v2.getOrCreateLocked(addr)
 	if acct.Balances[asset] < req.Amount {
 		s.v2.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient public %s balance", asset))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient public %s balance", apiDisplayNativeCoin(asset)))
 		return
 	}
 	acct.Balances[asset] = v2Round(acct.Balances[asset]-req.Amount, 6)
@@ -553,7 +553,7 @@ func (s *Server) handleV24ZKUnshield(w http.ResponseWriter, r *http.Request) {
 	}
 	asset := v24NormalizeZKAsset(req.Asset)
 	if asset == "" {
-		writeError(w, http.StatusBadRequest, "unsupported ZK asset (use QUSDT, QCOIN, or QCN)")
+		writeError(w, http.StatusBadRequest, "unsupported ZK asset (use QUSDT, QCOIN, or QTM)")
 		return
 	}
 	if req.Amount <= 0 {
@@ -565,7 +565,7 @@ func (s *Server) handleV24ZKUnshield(w http.ResponseWriter, r *http.Request) {
 	u := s.v24.getOrCreateZKLocked(addr)
 	if u.ShieldedBalances[asset] < req.Amount {
 		s.v24.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient shielded %s balance", asset))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient shielded %s balance", apiDisplayNativeCoin(asset)))
 		return
 	}
 	u.ShieldedBalances[asset] = v2Round(u.ShieldedBalances[asset]-req.Amount, 6)
@@ -638,7 +638,7 @@ func (s *Server) handleV24ZKTransfer(w http.ResponseWriter, r *http.Request) {
 	}
 	asset := v24NormalizeZKAsset(req.Asset)
 	if asset == "" {
-		writeError(w, http.StatusBadRequest, "unsupported ZK asset (use QUSDT, QCOIN, or QCN)")
+		writeError(w, http.StatusBadRequest, "unsupported ZK asset (use QUSDT, QCOIN, or QTM)")
 		return
 	}
 	if req.Amount <= 0 {
@@ -671,7 +671,7 @@ func (s *Server) handleV24ZKTransfer(w http.ResponseWriter, r *http.Request) {
 	senderZK := s.v24.getOrCreateZKLocked(addr)
 	if senderZK.ShieldedBalances[asset] < req.Amount {
 		s.v24.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient shielded %s balance", asset))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient shielded %s balance", apiDisplayNativeCoin(asset)))
 		return
 	}
 	senderZK.ShieldedBalances[asset] = v2Round(senderZK.ShieldedBalances[asset]-req.Amount, 6)
@@ -909,7 +909,7 @@ func (s *Server) handleV24StudioDeploy(w http.ResponseWriter, r *http.Request) {
 
 	payload := s.buildV24StudioPayload(addr)
 	payload["contract"] = c
-	payload["compileLog"] = fmt.Sprintf("✓ QVM-Solc 0.8.28 compiled %s (%d bytes) → Deployed at %s with 0.00 QCN gas", name, len(code), cAddr)
+	payload["compileLog"] = fmt.Sprintf("✓ QVM-Solc 0.8.28 compiled %s (%d bytes) → Deployed at %s with 0.00 QTM gas", name, len(code), cAddr)
 	writeJSON(w, http.StatusOK, payload)
 }
 
@@ -1181,6 +1181,6 @@ func (s *Server) handleV24StudioCall(w http.ResponseWriter, r *http.Request) {
 	payload["record"] = rec
 	payload["txHash"] = txHash
 	payload["quantumProof"] = proof
-	payload["trace"] = fmt.Sprintf("QVM::%s.%s() → OK · Gas: 0.00 QCN · Finality: 380ms", c.Name, method)
+	payload["trace"] = fmt.Sprintf("QVM::%s.%s() → OK · Gas: 0.00 QTM · Finality: 380ms", c.Name, method)
 	writeJSON(w, http.StatusOK, payload)
 }

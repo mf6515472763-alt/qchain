@@ -785,7 +785,7 @@ func (s *Server) handleSwapExecute(w http.ResponseWriter, r *http.Request) {
 	var addr string
 	if fromNorm == "QCN" || fromNorm == "QTM" {
 		if req.SignedTx == nil {
-			writeError(w, http.StatusBadRequest, "device-signed transaction (signedTx) is required for QTM/QCN swaps")
+			writeError(w, http.StatusBadRequest, "device-signed transaction (signedTx) is required for QTM swaps")
 			return
 		}
 		addr = strings.TrimSpace(req.SignedTx.From)

@@ -416,7 +416,7 @@ func (s *Server) handleV23MultisigCreate(w http.ResponseWriter, r *http.Request)
 		if acct.Balances[asset] < req.InitialDeposit {
 			avail := acct.Balances[asset]
 			s.v2.mu.Unlock()
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance (available: %.4f)", asset, avail))
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance (available: %.4f)", apiDisplayNativeCoin(asset), avail))
 			return
 		}
 		acct.Balances[asset] = v2Round(acct.Balances[asset]-req.InitialDeposit, 6)
@@ -500,7 +500,7 @@ func (s *Server) handleV23MultisigPropose(w http.ResponseWriter, r *http.Request
 	}
 	asset := v23NormalizeVaultAsset(req.Asset, false)
 	if asset == "" {
-		writeError(w, http.StatusBadRequest, "unsupported asset (use QUSDT, QCOIN, or QCN)")
+		writeError(w, http.StatusBadRequest, "unsupported asset (use QUSDT, QCOIN, or QTM)")
 		return
 	}
 	to := strings.TrimSpace(req.To)
@@ -534,7 +534,7 @@ func (s *Server) handleV23MultisigPropose(w http.ResponseWriter, r *http.Request
 	if target.Balances[asset] < req.Amount {
 		avail := target.Balances[asset]
 		s.v23.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient team wallet %s balance (available: %.4f)", asset, avail))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient team wallet %s balance (available: %.4f)", apiDisplayNativeCoin(asset), avail))
 		return
 	}
 
@@ -649,7 +649,7 @@ func (s *Server) handleV23MultisigApprove(w http.ResponseWriter, r *http.Request
 		if wallet.Balances[prop.Asset] < prop.Amount {
 			avail := wallet.Balances[prop.Asset]
 			s.v23.mu.Unlock()
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient team wallet %s balance (available: %.4f)", prop.Asset, avail))
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient team wallet %s balance (available: %.4f)", apiDisplayNativeCoin(prop.Asset), avail))
 			return
 		}
 		wallet.Balances[prop.Asset] = v2Round(wallet.Balances[prop.Asset]-prop.Amount, 6)
@@ -724,7 +724,7 @@ func (s *Server) handleV23ColdVaultDeposit(w http.ResponseWriter, r *http.Reques
 	}
 	asset := v23NormalizeVaultAsset(req.Asset, false)
 	if asset == "" {
-		writeError(w, http.StatusBadRequest, "unsupported asset (use QUSDT, QCOIN, or QCN)")
+		writeError(w, http.StatusBadRequest, "unsupported asset (use QUSDT, QCOIN, or QTM)")
 		return
 	}
 	if req.Amount <= 0 {
@@ -737,7 +737,7 @@ func (s *Server) handleV23ColdVaultDeposit(w http.ResponseWriter, r *http.Reques
 	if acct.Balances[asset] < req.Amount {
 		avail := acct.Balances[asset]
 		s.v2.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance (available: %.4f)", asset, avail))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance (available: %.4f)", apiDisplayNativeCoin(asset), avail))
 		return
 	}
 	acct.Balances[asset] = v2Round(acct.Balances[asset]-req.Amount, 6)
@@ -985,7 +985,7 @@ func (s *Server) handleV23ExchangeSyncTransfer(w http.ResponseWriter, r *http.Re
 	}
 	asset := v23NormalizeVaultAsset(req.Asset, true)
 	if asset == "" {
-		writeError(w, http.StatusBadRequest, "unsupported asset (use QUSDT, QCOIN, QCN, qBTC, or qETH)")
+		writeError(w, http.StatusBadRequest, "unsupported asset (use QUSDT, QCOIN, QTM, qBTC, or qETH)")
 		return
 	}
 	if req.Amount <= 0 {
@@ -1003,7 +1003,7 @@ func (s *Server) handleV23ExchangeSyncTransfer(w http.ResponseWriter, r *http.Re
 	if dir == "pull" && v.ExchangeSync.ExchangeBalances[asset] < req.Amount {
 		avail := v.ExchangeSync.ExchangeBalances[asset]
 		s.v23.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient QExchange %s balance (available: %.4f)", asset, avail))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient QExchange %s balance (available: %.4f)", apiDisplayNativeCoin(asset), avail))
 		return
 	}
 	linkedAcct := v.ExchangeSync.Account
@@ -1015,7 +1015,7 @@ func (s *Server) handleV23ExchangeSyncTransfer(w http.ResponseWriter, r *http.Re
 		if acct.Balances[asset] < req.Amount {
 			avail := acct.Balances[asset]
 			s.v2.mu.Unlock()
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient QChain %s balance (available: %.4f)", asset, avail))
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient QChain %s balance (available: %.4f)", apiDisplayNativeCoin(asset), avail))
 			return
 		}
 		acct.Balances[asset] = v2Round(acct.Balances[asset]-req.Amount, 6)

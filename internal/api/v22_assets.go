@@ -63,20 +63,20 @@ func defaultV22Assets() []V22AssetDef {
 	return []V22AssetDef{
 		{
 			Symbol:            "QCN",
-			Name:              "QChain Native L1",
+			Name:              "Quantum Coin",
 			AssetID:           "qrc20:native-qcn",
 			Standard:          "Native L1",
 			Category:          "Layer-1 Gas",
 			Decimals:          6,
-			SupplyModel:       "Fixed Cap (21M)",
-			TotalSupply:       21000000,
-			CirculatingSupply: 14820000,
+			SupplyModel:       "Fixed Cap (10B)",
+			TotalSupply:       10000000000,
+			CirculatingSupply: 10000000000,
 			PriceUSD:          0.42,
 			Icon:              "◈",
 			AccentColor:       "#00e5ff",
 			GasFeeQCN:         0,
 			Finality:          "0.4s",
-			Description:       "Native Layer-1 gas, staking & validator consensus asset on QChain.",
+			Description:       "Quantum Coin (QTM) — native Layer-1 gas, staking & validator consensus asset on QChain.",
 		},
 		{
 			Symbol:            "QCOIN",
@@ -527,7 +527,7 @@ func (s *Server) handleV22AssetsTransfer(w http.ResponseWriter, r *http.Request)
 	if sender.Balances[assetSym]+1e-12 < req.Amount {
 		avail := sender.Balances[assetSym]
 		s.v2.mu.Unlock()
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance (available: %.6f)", assetSym, avail))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("insufficient %s balance (available: %.6f)", apiDisplayNativeCoin(assetSym), avail))
 		return
 	}
 
@@ -554,7 +554,7 @@ func (s *Server) handleV22AssetsTransfer(w http.ResponseWriter, r *http.Request)
 	quantumProof := "ML-DSA-65:0x" + hex.EncodeToString(proofSum[:])[:24]
 
 	if memo == "" {
-		memo = fmt.Sprintf("Direct QChain %s transfer", assetSym)
+		memo = fmt.Sprintf("Direct QChain %s transfer", apiDisplayNativeCoin(assetSym))
 	}
 
 	// Record in sender's ProtonHistory for unified history visibility
