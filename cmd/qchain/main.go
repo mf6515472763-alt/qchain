@@ -58,7 +58,7 @@ func main() {
 	log.Printf("QChain (QCN) Post-Quantum L1 Testnet listening on http://%s", addr)
 	log.Printf("Faucet Treasury: %s", node.FaucetAddress())
 	log.Printf("Mobile Mining Pool (40%%): %s", node.MiningPoolAddress())
-	log.Printf("Security & KYC Store initialized (v1.2.0 · 1-Account-1-Wallet enabled)")
+	log.Printf("Security & KYC Store initialized (v1.2.1 · 1-Account-1-Wallet enabled)")
 
 	httpSrv := &http.Server{
 		Addr:    addr,
