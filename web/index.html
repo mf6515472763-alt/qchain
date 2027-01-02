@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#070b14" />
-  <title>QChain (QCN) v1.2.0 — Post-Quantum L1 Wallet, Security, KYC &amp; DEX</title>
+  <title>QChain Wallet v2.8.0 — Quantum Coin (QTM) · 1B Supply · Mining, Shop &amp; Post-Quantum L1</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2300e5ff'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='38' fill='%23050811'>Q</text></svg>" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,20 +13,32 @@
     <div class="brand">
       <div class="brand-logo" aria-hidden="true">Q</div>
       <div>
-        <div class="brand-name">QChain <span class="symbol">QCN</span></div>
-        <div class="brand-sub">NIST ML-DSA-65 · Post-Quantum L1 · v1.2.0</div>
+        <div class="brand-name">QChain · QTM <span class="symbol">v2.8.0</span></div>
+        <div class="brand-sub">Quantum Coin (QTM) · 10B Cap · Testnet &amp; Mainnet Launching Soon</div>
       </div>
     </div>
     <div class="topbar-actions">
       <button id="btnAccountPill" class="account-pill" title="Account &amp; Security"><span id="accountPillText">Sign In</span></button>
-      <span id="connPill" class="pill pill-live"><span class="dot"></span><span id="connText">Connecting</span></span>
+      <button id="btnNetworkSwitch" type="button" class="pill pill-net-soon" title="Switch Testnet / Mainnet Status"><span class="dot"></span><span id="netSwitchLabel">Testnet · Soon</span></button>
+      <span id="connPill" class="pill pill-connecting"><span class="dot"></span><span id="connText">Waking Node...</span></span>
       <button id="btnOpenSettings" class="icon-btn" title="Node &amp; Wallet Settings" aria-label="Settings">⚙</button>
     </div>
   </header>
 
   <!-- Desktop / Tablet Top Nav -->
   <nav class="tabbar" role="tablist" aria-label="Primary Navigation">
-    <button class="tab-btn active" data-tab="mine" role="tab">⛏ Daily Mine</button>
+    <button class="tab-btn" data-tab="zkstudio" role="tab">🕵️ ZK Studio <span class="v24-new-pill">v2.4</span></button>
+    <button class="tab-btn" data-tab="vault" role="tab">🔐 Vault</button>
+    <button class="tab-btn" data-tab="assets" role="tab">💎 Assets</button>
+    <button class="tab-btn active" data-tab="defi" role="tab">🌊 DeFi</button>
+    <button class="tab-btn" data-tab="rwa" role="tab">🏛 RWA</button>
+    <button class="tab-btn" data-tab="proton" role="tab">⚡ Proton</button>
+    <button class="tab-btn" data-tab="ai" role="tab">🤖 AI</button>
+    <button class="tab-btn" data-tab="quantum" role="tab">🛡 Quantum</button>
+    <button class="tab-btn" data-tab="bridge" role="tab">🌉 Bridge</button>
+    <button class="tab-btn" data-tab="launchpad" role="tab">🚀 Launchpad</button>
+    <button class="tab-btn" data-tab="mine" role="tab">⛏ Mine QTM</button>
+    <button class="tab-btn" data-tab="shop" role="tab">🛒 Shop <span class="v24-new-pill">v2.8</span></button>
     <button class="tab-btn" data-tab="wallet" role="tab">◈ Wallet</button>
     <button class="tab-btn" data-tab="stake" role="tab">🔒 Stake</button>
     <button class="tab-btn" data-tab="swap" role="tab">⇄ Swap DEX</button>
@@ -46,16 +59,1258 @@
       <button id="btnBannerOpenKyc" class="btn-link">Verify Now →</button>
     </div>
 
+
+    <!-- ==================== UNIFIED ALL-IN-ONE HUB BAR (v2.0.0) ==================== -->
+    <section id="v2HubBar" class="v2-hub-bar" aria-label="QCOIN Chain v2.8.0 Telemetry">
+      <div class="v2-hub-top">
+        <div class="v2-hub-title">
+          <span class="v2-ver-chip">QUANTUM COIN (QTM) v2.8.0</span>
+          <span class="v2-hub-sub">All-in-One Layer-1 · DeFi · RWA · Proton · AI · Quantum Bridge · Launchpad & DAO</span>
+        </div>
+        <div class="v2-portfolio-pill">
+          <span class="label">Unified Portfolio</span>
+          <strong id="v2TotalUsd">$0.00</strong>
+        </div>
+      </div>
+      <div class="v2-telemetry-row">
+        <div class="v2-tele-chip"><span class="t-dot t-cyan"></span><span>Finality</span><strong id="v2TeleFinality">0.4s</strong></div>
+        <div class="v2-tele-chip"><span class="t-dot t-green"></span><span>Proton Mode</span><strong id="v2TeleGas">0 Gas</strong></div>
+        <div class="v2-tele-chip"><span class="t-dot t-purple"></span><span>Security</span><strong id="v2TelePqc">ML-DSA-65 Active</strong></div>
+        <div class="v2-tele-chip"><span class="t-dot t-gold"></span><span>Chain TVL</span><strong id="v2TeleTvl">$184.6M</strong></div>
+        <div class="v2-tele-chip"><span class="t-dot t-cyan"></span><span>Active AI Nodes</span><strong id="v2TeleAi">1,428</strong></div>
+      </div>
+      <div id="v2BalancesStrip" class="v2-balances-strip" aria-label="Multi-Asset Balances"></div>
+      <div class="v2-pillar-jumps">
+        <button type="button" class="v2-jump-btn" data-tab="zkstudio">🕵️ ZK &amp; Studio <span class="v24-new-pill">v2.4</span></button>
+        <button type="button" class="v2-jump-btn" data-tab="vault">🔐 Vault &amp; Sync</button>
+        <button type="button" class="v2-jump-btn" data-tab="assets">💎 Assets &amp; Direct Pay</button>
+        <button type="button" class="v2-jump-btn active" data-tab="defi">🌊 DeFi Hub</button>
+        <button type="button" class="v2-jump-btn" data-tab="rwa">🏛 RWA Vault</button>
+        <button type="button" class="v2-jump-btn" data-tab="proton">⚡ Proton 0-Gas</button>
+        <button type="button" class="v2-jump-btn" data-tab="ai">🤖 AI &amp; Agents</button>
+        <button type="button" class="v2-jump-btn" data-tab="quantum">🛡 Post-Quantum</button>
+        <button type="button" class="v2-jump-btn" data-tab="bridge">🌉 Bridge &amp; Validators</button>
+        <button type="button" class="v2-jump-btn" data-tab="mine">⛏ Mine QTM</button>
+        <button type="button" class="v2-jump-btn" data-tab="shop">🛒 QTM Shop</button>
+        <button type="button" class="v2-jump-btn" data-tab="launchpad">🚀 Launchpad &amp; DAO</button>
+      </div>
+    </section>
+
+    
+    
+    
+    <!-- ==================== V2.4.0: ZK-PRIVACY SHIELD & SMART CONTRACT STUDIO ==================== -->
+    <section id="tab-zkstudio" class="tab-panel">
+      <div class="v22-hero-bar">
+        <div>
+          <div class="v22-hero-title">
+            <h2>ZK-Privacy Shield &amp; Smart Contract Studio</h2>
+            <span class="badge badge-cyan">v2.8.0 Institutional Suite</span>
+            <span class="badge badge-green">⛽ 0.00 QTM Gas · ZK-STARK</span>
+          </div>
+          <p class="muted">Confidential shielded transfers for QUSDT, QCOIN &amp; QTM with Selective Compliance View Keys, plus a 1-tap QChain Smart Contract IDE.</p>
+        </div>
+        <div class="v22-hero-actions">
+          <div class="v22-hero-kpi">
+            <span>My Shielded Pool</span>
+            <strong id="v24HeroShieldedUsd" class="txt-green">$0.00</strong>
+          </div>
+          <div class="v22-hero-kpi">
+            <span>Global ZK Pool TVL</span>
+            <strong id="v24HeroTvl" class="txt-cyan">$42.85M</strong>
+          </div>
+          <button id="btnV24Refresh" type="button" class="btn btn-ghost btn-sm">↻ Refresh</button>
+        </div>
+      </div>
+
+      <!-- SECTION 1: ZK-PRIVACY SHIELD -->
+      <div id="v24ZkShieldCard" class="card">
+        <div class="card-head">
+          <div>
+            <h3>🕵️ ZK-Privacy Shield (Confidential Shielded Pool)</h3>
+            <p class="muted">Shield QUSDT, QCOIN, or QTM into the ZK-STARK pool for untraceable 0-gas private transfers</p>
+          </div>
+          <span class="badge badge-cyan">ZK-STARK + ML-DSA-65</span>
+        </div>
+
+        <div id="v24ZKBalancesGrid" class="v24-zk-bal-grid"></div>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <!-- Shield Form -->
+          <div class="v23-subbox">
+            <h4 style="margin:0 0 8px;">🛡 Shield Public → Private Pool</h4>
+            <form id="v24ShieldForm" class="form-stack">
+              <div class="grid-2">
+                <label class="field">
+                  <span>Asset</span>
+                  <select id="v24ShieldAsset">
+                    <option value="QUSDT">Stablecoin</option>
+                    <option value="QCOIN">QCOIN (Ecosystem)</option>
+                    <option value="QCN">QTM (Native L1)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Amount to Shield</span>
+                  <input id="v24ShieldAmount" type="number" step="0.01" min="0.01" placeholder="100" required />
+                </label>
+              </div>
+              <div class="v23-preset-row">
+                <button type="button" class="chip" data-v24-shield-preset="20">20</button>
+                <button type="button" class="chip" data-v24-shield-preset="50">50</button>
+                <button type="button" class="chip" data-v24-shield-preset="100">100</button>
+                <button type="button" class="chip" data-v24-shield-preset="250">250</button>
+              </div>
+              <button id="btnV24ShieldSubmit" type="submit" class="btn btn-primary btn-sm">🛡 Shield into ZK Pool (0.00 QTM)</button>
+              <div id="v24ShieldStatus" class="status-msg"></div>
+            </form>
+          </div>
+
+          <!-- Unshield Form -->
+          <div class="v23-subbox">
+            <h4 style="margin:0 0 8px;">🔓 Unshield Private → Public Wallet</h4>
+            <form id="v24UnshieldForm" class="form-stack">
+              <div class="grid-2">
+                <label class="field">
+                  <span>Asset</span>
+                  <select id="v24UnshieldAsset">
+                    <option value="QUSDT">Stablecoin</option>
+                    <option value="QCOIN">QCOIN (Ecosystem)</option>
+                    <option value="QCN">QTM (Native L1)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Amount to Unshield</span>
+                  <input id="v24UnshieldAmount" type="number" step="0.01" min="0.01" placeholder="20" required />
+                </label>
+              </div>
+              <button id="btnV24UnshieldSubmit" type="submit" class="btn btn-ghost btn-sm">🔓 Unshield to Public Balance</button>
+              <div id="v24UnshieldStatus" class="status-msg"></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Private Shielded Transfer -->
+        <div class="v23-subbox" style="margin-top:12px;">
+          <h4 style="margin:0 0 8px;">⚡ Private Shielded Transfer (Zero-Knowledge Commitment)</h4>
+          <form id="v24TransferForm" class="form-stack">
+            <div class="v24-transfer-grid">
+              <label class="field">
+                <span>Recipient (@username or qcn1...)</span>
+                <input id="v24TransferTo" type="text" placeholder="@merchant or qcn1..." required />
+              </label>
+              <label class="field">
+                <span>Shielded Asset</span>
+                <select id="v24TransferAsset">
+                  <option value="QUSDT">QUSDT</option>
+                  <option value="QCOIN">QCOIN</option>
+                  <option value="QCN">QTM</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Amount</span>
+                <input id="v24TransferAmount" type="number" step="0.01" min="0.01" placeholder="40" required />
+              </label>
+              <label class="field">
+                <span>Encrypted Memo (Optional)</span>
+                <input id="v24TransferMemo" type="text" placeholder="Private OTC settlement" />
+              </label>
+            </div>
+            <button id="btnV24TransferSubmit" type="submit" class="btn btn-primary btn-sm">🕵️ Send Confidential Shielded Transfer (0.00 QTM Gas)</button>
+            <div id="v24TransferStatus" class="status-msg"></div>
+          </form>
+        </div>
+      </div>
+
+      <!-- COMPLIANCE VIEW KEY & CONFIDENTIAL LEDGER -->
+      <div id="v24ZkLedgerCard" class="card">
+        <div class="card-head">
+          <div>
+            <h3>🔑 Selective Compliance View Key &amp; Confidential Ledger</h3>
+            <p class="muted">Public ledger hides transfer amounts behind zk-stark commitments; toggle your View Key to audit exact amounts</p>
+          </div>
+          <div class="v24-vk-actions">
+            <button id="btnV24ToggleViewKey" type="button" class="btn btn-ghost btn-sm">👁 Reveal with View Key</button>
+            <button id="btnV24CopyViewKey" type="button" class="btn btn-ghost btn-sm">📋 Copy View Key</button>
+          </div>
+        </div>
+        <div class="v24-vk-banner">
+          <span class="muted">Compliance View Key:</span>
+          <code id="v24ViewKeyCode">qvk_••••••••••••••••••••</code>
+          <span class="badge badge-cyan">Read-Only Audit Key</span>
+        </div>
+        <div id="v24ViewKeyStatus" class="status-msg"></div>
+        <div id="v24ZKLedgerList" class="v23-list" style="margin-top:10px;"></div>
+      </div>
+
+      <!-- SECTION 2: QCHAIN SMART CONTRACT STUDIO -->
+      <div id="v24StudioCard" class="card">
+        <div class="card-head">
+          <div>
+            <h3>🧪 QChain Smart Contract Studio (1-Tap IDE)</h3>
+            <p class="muted">Pick a verified QChain template, customize source code, compile &amp; deploy on L1 with 0.00 QTM gas, and call ABI methods live</p>
+          </div>
+          <span class="badge badge-green">QVM-Solc 0.8.28 · 0.00 QTM Deploy</span>
+        </div>
+
+        <div id="v24TemplatePills" class="v24-tpl-pills"></div>
+        <p id="v24TplDesc" class="muted" style="margin:6px 0 12px;font-size:12.5px;"></p>
+
+        <form id="v24DeployForm" class="form-stack">
+          <div class="grid-2">
+            <label class="field">
+              <span>Contract Name</span>
+              <input id="v24ContractName" type="text" placeholder="QRC20Token" required />
+            </label>
+            <div id="v24ConstructorParams" class="grid-2"></div>
+          </div>
+          <label class="field">
+            <span>QChain Smart Contract Source Code (Editable)</span>
+            <textarea id="v24ContractCode" class="v24-code-editor" rows="10" spellcheck="false"></textarea>
+          </label>
+          <button id="btnV24DeploySubmit" type="submit" class="btn btn-primary">🚀 Compile &amp; Deploy on QChain (0.00 QTM Gas)</button>
+          <div id="v24DeployStatus" class="status-msg"></div>
+        </form>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <!-- My Deployed Contracts -->
+          <div class="v23-subbox">
+            <div class="card-head" style="margin-bottom:8px;">
+              <h4 style="margin:0;">📦 My Deployed Contracts (<span id="v24DeployedCount">0</span>)</h4>
+              <span class="badge badge-cyan">Live on QChain L1</span>
+            </div>
+            <div id="v24DeployedList" class="v23-list"></div>
+          </div>
+
+          <!-- Interactive ABI Method Caller -->
+          <div class="v23-subbox">
+            <div class="card-head" style="margin-bottom:8px;">
+              <h4 style="margin:0;">⚡ Interactive ABI Method Caller</h4>
+              <span id="v24SelectedContractBadge" class="badge badge-cyan">No Contract Selected</span>
+            </div>
+            <div id="v24AbiCallerBody"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== V2.3.0: VAULT & QEXCHANGE INSTANT SYNC ==================== -->
+    <section id="tab-vault" class="tab-panel">
+      <div class="v22-hero-bar">
+        <div>
+          <div class="v22-hero-title">
+            <h2>QChain Vault &amp; QExchange Sync</h2>
+            <span class="badge badge-cyan">v2.3.0 Enterprise Security</span>
+            <span class="badge badge-green">⛽ 0.00 QTM Sync Gas</span>
+          </div>
+          <p class="muted">1-Tap QExchange Instant Sync, 2-of-3 / 3-of-5 Multi-Sig Team Wallets, Air-Gapped Cold-Vault Mode, and Social Recovery Guardians.</p>
+        </div>
+        <div class="v22-hero-stats">
+          <div class="v22-stat-box">
+            <span class="label">Vault Protection Score</span>
+            <strong id="v23HeroProtection" class="txt-green">55 / 100</strong>
+          </div>
+          <div class="v22-stat-box">
+            <span class="label">QExchange Sync</span>
+            <strong id="v23HeroSyncStatus" class="txt-cyan">Not Linked</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 1: 1-Tap QExchange Instant Sync -->
+      <div id="v23SyncCard" class="card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <div>
+            <h2>⚡ 1-Tap QExchange Instant Sync</h2>
+            <p class="muted">Link your QExchange account and move QUSDT, QCOIN, QTM, qBTC, or qETH instantly with 0.00 QTM gas</p>
+          </div>
+          <span id="v23SyncStatusBadge" class="badge badge-cyan">○ Not Linked</span>
+        </div>
+
+        <form id="v23SyncLinkForm" class="v23-inline-form">
+          <label class="field" style="flex:1 1 220px;">
+            <span>QExchange Account (Email or @handle)</span>
+            <input id="v23SyncAccountInput" type="text" placeholder="faheem@qexchange.io or @faheem" required />
+          </label>
+          <label class="v23-check-wrap">
+            <input id="v23AutoDepositToggle" type="checkbox" checked />
+            <span>Auto-Deposit</span>
+          </label>
+          <button id="btnV23LinkExchange" type="submit" class="btn btn-primary btn-sm">🔗 Link QExchange</button>
+        </form>
+        <div id="v23SyncStatus" class="status-msg"></div>
+
+        <div id="v23SyncBalanceStrip" class="v23-sync-bal-strip"></div>
+
+        <div id="v23SyncTransferForm" class="v23-transfer-box">
+          <div class="field-row">
+            <label class="field">
+              <span>Asset</span>
+              <select id="v23SyncAsset">
+                <option value="QUSDT">Stablecoin (1:1)</option>
+                <option value="QCOIN">QCOIN (All-in-One L1)</option>
+                <option value="QCN">QTM (Native Gas Coin)</option>
+                <option value="qBTC">qBTC (Wrapped Bitcoin)</option>
+                <option value="qETH">qETH (Wrapped Ethereum)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Amount</span>
+              <input id="v23SyncAmount" type="number" step="any" min="0.0001" value="100" placeholder="100" />
+            </label>
+          </div>
+          <div class="v23-preset-row">
+            <button type="button" class="v22-filter-pill" data-v23-sync-preset="50">50</button>
+            <button type="button" class="v22-filter-pill" data-v23-sync-preset="100">100</button>
+            <button type="button" class="v22-filter-pill" data-v23-sync-preset="250">250</button>
+            <button type="button" class="v22-filter-pill" data-v23-sync-preset="500">500</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button id="btnV23PushExchange" type="button" class="btn btn-primary btn-sm">↑ Push to QExchange (0.00 QTM)</button>
+            <button id="btnV23PullExchange" type="button" class="btn btn-ghost btn-sm">↓ Pull from QExchange</button>
+          </div>
+          <div id="v23SyncTransferStatus" class="status-msg"></div>
+        </div>
+
+        <h3 style="margin:14px 0 8px;font-size:13.5px;">Live QExchange Sync History</h3>
+        <div id="v23SyncHistory" class="v23-list"></div>
+      </div>
+
+      <!-- Card 2: Multi-Sig Team Wallets (2-of-3 / 3-of-5) -->
+      <div id="v23MultisigCard" class="card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <div>
+            <h2>🏛 Multi-Sig Team Wallets (2-of-3 / 3-of-5)</h2>
+            <p class="muted">Create shared treasury vaults, propose payouts, and auto-execute on-chain once co-signer threshold is met</p>
+          </div>
+          <span class="badge badge-gold">ML-DSA-65 Threshold</span>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <form id="v23MsigCreateForm" class="form-stack v23-subbox">
+            <h3 style="margin:0 0 4px;font-size:14px;">Create Team Wallet</h3>
+            <label class="field">
+              <span>Wallet Name</span>
+              <input id="v23MsigName" type="text" placeholder="e.g. GoldPulse Trading Desk" required />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Threshold Scheme</span>
+                <select id="v23MsigScheme">
+                  <option value="2">2-of-3 Co-Signers</option>
+                  <option value="3">3-of-5 Enterprise</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Deposit Asset</span>
+                <select id="v23MsigAsset">
+                  <option value="QUSDT">QUSDT</option>
+                  <option value="QCOIN">QCOIN</option>
+                  <option value="QCN">QTM</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>Co-Signers (@handles)</span>
+                <input id="v23MsigSigners" type="text" placeholder="@ali, @sara" />
+              </label>
+              <label class="field">
+                <span>Initial Deposit</span>
+                <input id="v23MsigDeposit" type="number" step="any" min="0" value="200" placeholder="200" />
+              </label>
+            </div>
+            <button id="btnV23CreateMsig" type="submit" class="btn btn-primary btn-sm">＋ Create Multi-Sig Wallet</button>
+            <div id="v23MsigCreateStatus" class="status-msg"></div>
+          </form>
+
+          <form id="v23MsigProposeForm" class="form-stack v23-subbox">
+            <h3 style="margin:0 0 4px;font-size:14px;">Propose Team Payout</h3>
+            <label class="field">
+              <span>Source Team Wallet</span>
+              <select id="v23ProposeWallet"></select>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Recipient (@handle or qcn1...)</span>
+                <input id="v23ProposeTo" type="text" placeholder="@merchant" required />
+              </label>
+              <label class="field">
+                <span>Asset</span>
+                <select id="v23ProposeAsset">
+                  <option value="QUSDT">QUSDT</option>
+                  <option value="QCOIN">QCOIN</option>
+                  <option value="QCN">QTM</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>Amount</span>
+                <input id="v23ProposeAmount" type="number" step="any" min="0.01" placeholder="75" required />
+              </label>
+              <label class="field">
+                <span>Memo</span>
+                <input id="v23ProposeMemo" type="text" placeholder="Q1 Liquidity Payout" />
+              </label>
+            </div>
+            <button id="btnV23ProposePayout" type="submit" class="btn btn-primary btn-sm">📤 Submit Payout Proposal</button>
+            <div id="v23MsigProposeStatus" class="status-msg"></div>
+          </form>
+        </div>
+
+        <h3 style="margin:8px 0;font-size:13.5px;">Active Multi-Sig Wallets</h3>
+        <div id="v23MsigWalletList" class="v23-list" style="margin-bottom:14px;"></div>
+
+        <h3 style="margin:8px 0;font-size:13.5px;">Pending &amp; Executed Payout Proposals</h3>
+        <div id="v23MsigProposalList" class="v23-list"></div>
+      </div>
+
+      <!-- Cards 3 & 4: Cold-Vault Mode + Social Recovery Guardians -->
+      <div class="grid-2">
+        <div id="v23ColdVaultCard" class="card">
+          <div class="card-head">
+            <div>
+              <h2>🧊 Cold-Vault Mode</h2>
+              <p class="muted">Air-gapped lock with time-delayed withdrawal cooldown</p>
+            </div>
+            <span id="v23ColdStatusBadge" class="badge badge-gold">🔓 STANDBY</span>
+          </div>
+
+          <div class="v23-score-box">
+            <div class="v23-score-head">
+              <span>Cold-Vault Protection Score</span>
+              <strong id="v23ProtectionScore" class="txt-green">55 / 100</strong>
+            </div>
+            <div class="v23-score-track"><div id="v23ProtectionBar" class="v23-score-fill" style="width:55%;"></div></div>
+          </div>
+
+          <div style="margin:12px 0;">
+            <span class="muted" style="font-size:12px;display:block;margin-bottom:6px;">Withdrawal Cooldown Delay</span>
+            <div class="v23-delay-row">
+              <button type="button" class="v22-filter-pill" data-v23-delay="24">24h Cooldown</button>
+              <button type="button" class="v22-filter-pill active" data-v23-delay="48">48h Cooldown</button>
+              <button type="button" class="v22-filter-pill" data-v23-delay="72">72h Max Lock</button>
+            </div>
+          </div>
+
+          <button id="btnV23ColdToggle" type="button" class="btn btn-primary btn-sm" style="width:100%;margin-bottom:12px;">🔒 Enable Air-Gapped Cold-Vault</button>
+
+          <div id="v23ColdLockedGrid" class="v23-lock-grid"></div>
+
+          <form id="v23ColdDepositForm" class="form-stack" style="margin-top:12px;">
+            <div class="field-row">
+              <label class="field">
+                <span>Asset to Lock</span>
+                <select id="v23ColdAsset">
+                  <option value="QUSDT">QUSDT</option>
+                  <option value="QCOIN">QCOIN</option>
+                  <option value="QCN">QTM</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Amount</span>
+                <input id="v23ColdAmount" type="number" step="any" min="0.01" placeholder="150" required />
+              </label>
+            </div>
+            <button id="btnV23ColdDeposit" type="submit" class="btn btn-ghost btn-sm">🧊 Lock Assets in Cold-Vault</button>
+            <div id="v23ColdStatus" class="status-msg"></div>
+          </form>
+
+          <h3 style="margin:12px 0 6px;font-size:13px;">Recent Cold-Vault Locks</h3>
+          <div id="v23ColdLockHistory" class="v23-list"></div>
+        </div>
+
+        <div id="v23GuardiansCard" class="card">
+          <div class="card-head">
+            <div>
+              <h2>🛡 Social Recovery Guardians</h2>
+              <p class="muted">Zero-seed-phrase wallet recovery via trusted co-signers</p>
+            </div>
+            <span id="v23GuardianThreshold" class="badge badge-cyan">Quorum: 2-of-3</span>
+          </div>
+
+          <form id="v23GuardianAddForm" class="form-stack" style="margin-bottom:12px;">
+            <div class="field-row">
+              <label class="field">
+                <span>Guardian @handle or qcn1...</span>
+                <input id="v23GuardianInput" type="text" placeholder="@brother_vault" required />
+              </label>
+              <label class="field">
+                <span>Label</span>
+                <input id="v23GuardianLabel" type="text" placeholder="Trusted Backup" />
+              </label>
+            </div>
+            <button id="btnV23AddGuardian" type="submit" class="btn btn-primary btn-sm">＋ Add Recovery Guardian (Max 5)</button>
+            <div id="v23GuardianStatus" class="status-msg"></div>
+          </form>
+
+          <div id="v23GuardianList" class="v23-list" style="margin-bottom:12px;"></div>
+
+          <button id="btnV23RecoveryDrill" type="button" class="btn btn-ghost btn-sm" style="width:100%;border-color:rgba(0,229,255,0.45);color:var(--cyan);">🧪 Run 1-Tap Test Recovery Drill (2-of-3)</button>
+
+          <h3 style="margin:12px 0 6px;font-size:13px;">Verified Recovery Drill Proofs</h3>
+          <div id="v23RecoveryDrillList" class="v23-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== V2.2.0: NATIVE MULTI-COIN QCHAIN ASSETS & DIRECT TRANSFER ENGINE ==================== -->
+    <section id="tab-assets" class="tab-panel">
+      <div class="v22-hero-bar">
+        <div>
+          <div class="v22-hero-title">
+            <h2>Native QChain Multi-Coin Assets</h2>
+            <span class="badge badge-cyan">11 Native L1 / QRC-20 Coins</span>
+            <span class="badge badge-green">⛽ 0.00 QTM Gas · 0.4s Finality</span>
+          </div>
+          <p class="muted">Send and receive QTM, QCOIN, QUSDT, wrapped majors &amp; RWA tokens directly through QChain via any <code>qcn1...</code> address, <code>@username</code> handle, or QR code.</p>
+        </div>
+        <div class="v22-hero-stats">
+          <div class="v22-stat-box">
+            <span class="label">Native Portfolio</span>
+            <strong id="v22PortfolioTotalUsd">$0.00</strong>
+          </div>
+          <div class="v22-stat-box">
+            <span class="label">Your QChain Handle</span>
+            <strong id="v22HeroHandle" class="txt-cyan">@qcoinuser</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- My QChain Multi-Coin Portfolio -->
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <div>
+            <h2>My QChain Multi-Coin Portfolio</h2>
+            <p class="muted">All 11 native QChain assets — tap Send or Receive on any coin</p>
+          </div>
+          <span class="badge badge-gold">QRC-20 / Native L1</span>
+        </div>
+        <div id="v22PortfolioList" class="v22-portfolio-list"></div>
+      </div>
+
+      <!-- Direct QChain Send + Direct QChain Receive QR -->
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Direct QChain Send</h2>
+              <p class="muted">Transfer any of the 11 coins directly on QChain L1</p>
+            </div>
+            <span class="badge badge-green">0.00 QTM Gas · 0.4s</span>
+          </div>
+          <form id="v22SendForm" class="form-stack">
+            <div class="field-row">
+              <label class="field">
+                <span>Coin</span>
+                <select id="v22SendAsset">
+                  <option value="QUSDT">Stablecoin</option>
+                  <option value="QCOIN">QCOIN — Ecosystem</option>
+                  <option value="QCN">QCN — Native L1</option>
+                  <option value="qBTC">qBTC — Wrapped BTC</option>
+                  <option value="qETH">qETH — Wrapped ETH</option>
+                  <option value="qSOL">qSOL — Wrapped SOL</option>
+                  <option value="qBNB">qBNB — Wrapped BNB</option>
+                  <option value="qXAU">qXAU — Tokenized Gold</option>
+                  <option value="qTBILL">qTBILL — US T-Bills</option>
+                  <option value="qPROP">qPROP — Real Estate</option>
+                  <option value="qIPO">qIPO — Pre-IPO Basket</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Amount (<span id="v22SendAvailLabel">Avail: 0</span>)</span>
+                <div class="v22-amount-wrap">
+                  <input id="v22SendAmount" type="number" step="any" min="0.000001" placeholder="25.00" required />
+                  <button id="btnV22SendMax" type="button" class="btn btn-ghost btn-sm">Max</button>
+                </div>
+              </label>
+            </div>
+            <label class="field">
+              <span>Recipient (<code>qcn1...</code> Address or <code>@username</code>)</span>
+              <input id="v22SendTo" type="text" placeholder="qcn1... or @username" required />
+            </label>
+            <div class="v22-contacts-row" aria-label="Quick-Pick QChain Contacts">
+              <span class="muted" style="font-size:11.5px;">Quick-Pick:</span>
+              <button type="button" class="v22-contact-chip" data-v22-contact="@merchant">@merchant</button>
+              <button type="button" class="v22-contact-chip" data-v22-contact="@treasury">@treasury</button>
+              <button type="button" class="v22-contact-chip" data-v22-contact="@validator">@validator</button>
+            </div>
+            <label class="field">
+              <span>Memo (Optional)</span>
+              <input id="v22SendMemo" type="text" maxlength="120" placeholder="Payment note or invoice ref" />
+            </label>
+            <div class="v22-fee-strip">
+              <span>Network: <strong>QChain L1 Direct</strong></span>
+              <span>Gas Fee: <strong class="txt-green">0.00 QTM</strong></span>
+              <span>Finality: <strong class="txt-cyan">~0.4s</strong></span>
+            </div>
+            <button id="btnV22SendSubmit" type="submit" class="btn btn-primary">⚡ Send on QChain</button>
+            <div id="v22SendStatus" class="status-msg"></div>
+            <div id="v22SendReceipt" class="v22-receipt hidden"></div>
+          </form>
+        </div>
+
+        <div id="v22ReceivePanel" class="card">
+          <div class="card-head">
+            <div>
+              <h2>Direct QChain Receive</h2>
+              <p class="muted">One unified QChain address &amp; @handle for all 11 coins</p>
+            </div>
+            <span class="badge badge-cyan">QR Ready</span>
+          </div>
+          <div class="v22-receive-top">
+            <div id="v22ReceiveQrBox" class="v22-qr-box" aria-label="QChain Receive QR Code"></div>
+            <div class="v22-receive-meta">
+              <div class="v22-id-block">
+                <span class="label">Unified QChain Address</span>
+                <code id="v22ReceiveAddr" class="v22-addr-code">qcn1...</code>
+              </div>
+              <div class="v22-id-block">
+                <span class="label">Proton Handle</span>
+                <strong id="v22ReceiveHandle" class="txt-cyan">@qcoinuser</strong>
+              </div>
+              <div class="btn-row" style="margin-top:8px;">
+                <button id="btnV22CopyAddr" type="button" class="btn btn-primary btn-sm">📋 Copy Address</button>
+                <button id="btnV22CopyUri" type="button" class="btn btn-ghost btn-sm">🔗 Copy Pay Link</button>
+              </div>
+            </div>
+          </div>
+          <div class="field-row" style="margin-top:12px;">
+            <label class="field">
+              <span>Receive Coin</span>
+              <select id="v22ReceiveAsset">
+                <option value="QUSDT">QUSDT</option>
+                <option value="QCOIN">QCOIN</option>
+                <option value="QCN">QTM</option>
+                <option value="qBTC">qBTC</option>
+                <option value="qETH">qETH</option>
+                <option value="qSOL">qSOL</option>
+                <option value="qBNB">qBNB</option>
+                <option value="qXAU">qXAU</option>
+                <option value="qTBILL">qTBILL</option>
+                <option value="qPROP">qPROP</option>
+                <option value="qIPO">qIPO</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Request Amount (Optional)</span>
+              <input id="v22ReceiveAmount" type="number" step="any" min="0" value="50" placeholder="50" />
+            </label>
+          </div>
+          <div class="v22-uri-box">
+            <span class="label">Shareable QChain Payment URI</span>
+            <code id="v22ReceivePayUri">qchain://pay?to=...&amp;asset=QUSDT&amp;amount=50</code>
+          </div>
+          <div id="v22CopyStatus" class="status-msg"></div>
+        </div>
+      </div>
+
+      <!-- Live Multi-Coin Transfer Ledger -->
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <div>
+            <h2>Live Multi-Coin Transfer Ledger</h2>
+            <p class="muted">Real-time on-chain QRC-20 &amp; Native L1 direct transfers with ML-DSA-65 verification</p>
+          </div>
+          <span id="v22LedgerCountBadge" class="badge badge-green">0 Transfers</span>
+        </div>
+        <div id="v22LedgerFilters" class="v22-filter-row" role="group" aria-label="Filter transfers by coin"></div>
+        <div id="v22TransferLedger" class="v22-ledger-list"></div>
+      </div>
+
+      <!-- On-Chain QRC-20 Asset Directory -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>On-Chain QRC-20 Asset Directory</h2>
+            <p class="muted">Verified native asset registry on QChain Layer-1</p>
+          </div>
+          <span class="badge badge-gold">11 Registered Assets</span>
+        </div>
+        <div id="v22DirectoryGrid" class="v22-directory-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PILLAR 1: DEFI HUB ==================== -->
+    <section id="tab-defi" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Instant AMM Swap</h2>
+              <p class="muted">Zero-gas Proton routing across QCOIN, QTM, QUSDT, qBTC &amp; qETH</p>
+            </div>
+            <span class="badge badge-green">⛽ 0% Proton Gas</span>
+          </div>
+          <form id="v2SwapForm" class="form-stack">
+            <div class="field-row">
+              <label class="field">
+                <span>From Asset</span>
+                <select id="v2SwapFrom">
+                  <option value="QUSDT" selected>QUSDT</option>
+                  <option value="QCOIN">QCOIN</option>
+                  <option value="QCN">QTM</option>
+                  <option value="qBTC">qBTC</option>
+                  <option value="qETH">qETH</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>To Asset</span>
+                <select id="v2SwapTo">
+                  <option value="QCOIN" selected>QCOIN</option>
+                  <option value="QUSDT">QUSDT</option>
+                  <option value="QCN">QTM</option>
+                  <option value="qBTC">qBTC</option>
+                  <option value="qETH">qETH</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Amount</span>
+              <input id="v2SwapAmount" type="number" step="any" min="0.0001" value="50" required />
+            </label>
+            <div class="v2-preset-row">
+              <button type="button" class="v2-chip-btn" data-swap-amt="10">10</button>
+              <button type="button" class="v2-chip-btn" data-swap-amt="50">50</button>
+              <button type="button" class="v2-chip-btn" data-swap-amt="100">100</button>
+              <button type="button" class="v2-chip-btn" data-swap-amt="250">250</button>
+            </div>
+            <div class="v2-quote-box">
+              <div class="v2-quote-row"><span>Estimated Receive</span><strong id="v2SwapEstOut">39.98 QCOIN</strong></div>
+              <div class="v2-quote-row"><span>Live Rate</span><span id="v2SwapRate">1 QUSDT = 0.8000 QCOIN</span></div>
+              <div class="v2-quote-row"><span>Price Impact</span><span id="v2SwapImpact">0.02%</span></div>
+              <div class="v2-quote-row"><span>Network Fee</span><strong class="txt-green">0.00 QTM (Proton 0-Gas)</strong></div>
+            </div>
+            <button id="btnV2SwapSubmit" type="submit" class="btn btn-primary btn-xl">⇄ Execute Instant 0-Gas Swap</button>
+            <div id="v2SwapStatus" class="status-msg"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Liquidity Pools &amp; Yield Farming</h2>
+              <p class="muted">1-tap liquidity provisioning with instant QCOIN yield harvest</p>
+            </div>
+            <span class="badge badge-gold">🔥 Up to 42% APR</span>
+          </div>
+          <div id="v2PoolsList" class="v2-stack"></div>
+          <div id="v2PoolStatus" class="status-msg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Recent DeFi Swaps</h2>
+            <p class="muted">Sub-second 0.4s finalized AMM receipts</p>
+          </div>
+        </div>
+        <div id="v2SwapHistoryList" class="list-box">
+          <div class="empty-state">Execute a swap above to see your instant 0-gas receipt.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PILLAR 2: RWA VAULT ==================== -->
+    <section id="tab-rwa" class="tab-panel">
+      <div class="card v2-rwa-banner">
+        <div class="card-head" style="margin-bottom:10px;">
+          <div>
+            <h2>Real-World Assets (RWA) Vault</h2>
+            <p class="muted">Fractional institutional gold, US Treasury Bills, prime real estate &amp; pre-IPO tech on QCOIN Chain</p>
+          </div>
+          <div class="v2-rwa-yield-box">
+            <span class="label">Claimable RWA Yield</span>
+            <strong id="v2RwaYieldVal">$18.42 QUSDT</strong>
+            <button id="btnV2RwaClaim" type="button" class="btn btn-accent btn-sm">✦ Claim RWA Yield</button>
+          </div>
+        </div>
+        <div class="v2-rwa-controls">
+          <label class="field" style="min-width:130px;">
+            <span>Pay With</span>
+            <select id="v2RwaPayAsset">
+              <option value="QUSDT" selected>QUSDT</option>
+              <option value="QCOIN">QCOIN</option>
+            </select>
+          </label>
+          <label class="field" style="min-width:140px;">
+            <span>Buy Order (USD)</span>
+            <input id="v2RwaBuyUsd" type="number" step="10" min="10" value="100" />
+          </label>
+          <div id="v2RwaStatus" class="status-msg" style="align-self:flex-end;"></div>
+        </div>
+      </div>
+      <div id="v2RwaGrid" class="grid-2"></div>
+    </section>
+
+    <!-- ==================== PILLAR 3: PROTON ZERO-GAS PAY ==================== -->
+    <section id="tab-proton" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Proton @username Identity</h2>
+              <p class="muted">Human-readable account linked to your post-quantum wallet</p>
+            </div>
+            <span id="v2ProtonKycBadge" class="badge badge-green">✓ Verified KYC Identity</span>
+          </div>
+          <div class="v2-handle-hero">
+            <div class="v2-handle-name" id="v2ProtonActiveHandle">@qcoinuser</div>
+            <div class="v2-handle-addr" id="v2ProtonLinkedAddr">Linked PQ Wallet: —</div>
+          </div>
+          <form id="v2ProtonHandleForm" class="form-stack">
+            <label class="field">
+              <span>Claim or Update Your @handle</span>
+              <input id="v2ProtonHandleInput" type="text" placeholder="@faheem" maxlength="21" required />
+            </label>
+            <button id="btnV2ProtonClaim" type="submit" class="btn btn-primary">✦ Claim / Update @handle</button>
+            <div id="v2ProtonHandleStatus" class="status-msg"></div>
+          </form>
+
+          <hr class="v2-divider" />
+
+          <div class="card-head" style="margin-bottom:10px;">
+            <div>
+              <h3>Merchant QR Pay</h3>
+              <p class="muted">Generate a scannable @handle payment QR &amp; request link</p>
+            </div>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Request Amount</span>
+              <input id="v2QrAmount" type="number" step="any" min="1" value="25" />
+            </label>
+            <label class="field">
+              <span>Asset</span>
+              <select id="v2QrAsset">
+                <option value="QUSDT" selected>QUSDT</option>
+                <option value="QCOIN">QCOIN</option>
+                <option value="QCN">QTM</option>
+              </select>
+            </label>
+          </div>
+          <div class="btn-row" style="margin-top:10px;">
+            <button id="btnV2GenQr" type="button" class="btn btn-accent btn-sm">⊞ Generate Payment QR</button>
+            <button id="btnV2CopyPayLink" type="button" class="btn btn-ghost btn-sm">📋 Copy Request Link</button>
+          </div>
+          <div class="v2-qr-wrap">
+            <div id="v2MerchantQrBox" class="v2-qr-svg"></div>
+            <div id="v2MerchantPayLink" class="v2-pay-link">qcoin://pay/@qcoinuser?amount=25&amp;asset=QUSDT</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Zero-Gas Instant Transfer</h2>
+              <p class="muted">0.00 QTM gas fee · 0.4s deterministic finality</p>
+            </div>
+            <span class="badge badge-cyan">⚡ 0.4s Finality</span>
+          </div>
+          <form id="v2ProtonSendForm" class="form-stack">
+            <label class="field">
+              <span>Recipient @username</span>
+              <input id="v2ProtonTo" type="text" placeholder="@merchant" value="@merchant" required />
+            </label>
+            <div class="v2-preset-row">
+              <button type="button" class="v2-chip-btn" data-proton-to="@merchant">@merchant</button>
+              <button type="button" class="v2-chip-btn" data-proton-to="@treasury">@treasury</button>
+              <button type="button" class="v2-chip-btn" data-proton-to="@validator">@validator</button>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>Asset</span>
+                <select id="v2ProtonAsset">
+                  <option value="QCOIN" selected>QCOIN</option>
+                  <option value="QCN">QTM</option>
+                  <option value="QUSDT">QUSDT</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Amount</span>
+                <input id="v2ProtonAmount" type="number" step="any" min="0.01" value="15" required />
+              </label>
+            </div>
+            <label class="field">
+              <span>Memo (optional)</span>
+              <input id="v2ProtonMemo" type="text" placeholder="Instant 0-gas payment" />
+            </label>
+            <div class="v2-quote-box">
+              <div class="v2-quote-row"><span>Proton Gas Fee</span><strong class="txt-green">0.00 QTM</strong></div>
+              <div class="v2-quote-row"><span>Settlement Speed</span><strong>0.4s Instant Finality</strong></div>
+            </div>
+            <button id="btnV2ProtonSend" type="submit" class="btn btn-primary btn-xl">⚡ Send Zero-Gas Instant Pay</button>
+            <div id="v2ProtonSendStatus" class="status-msg"></div>
+          </form>
+
+          <div id="v2ProtonReceipt" class="v2-receipt hidden"></div>
+
+          <h3 style="margin:16px 0 8px;font-size:14px;">Live Proton Transfer History</h3>
+          <div id="v2ProtonHistoryList" class="list-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PILLAR 4: AI COMPUTE & AGENTS ==================== -->
+    <section id="tab-ai" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Decentralized AI GPU Compute Staking</h2>
+              <p class="muted">Stake QCOIN into verifiable AI inference &amp; oracle clusters</p>
+            </div>
+            <span class="badge badge-cyan">🤖 1,428 Active Nodes</span>
+          </div>
+          <div id="v2AiClustersList" class="v2-stack"></div>
+          <div id="v2AiStakeStatus" class="status-msg"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>On-Chain AI Agents Marketplace</h2>
+              <p class="muted">Autonomous strategies executing directly on QCOIN Chain</p>
+            </div>
+            <span class="badge badge-gold">⚡ Autonomous</span>
+          </div>
+          <div id="v2AiAgentsList" class="v2-stack"></div>
+          <div id="v2AiAgentStatus" class="status-msg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>QCOIN AI Copilot</h2>
+            <p class="muted">Ask questions or execute live on-chain commands in natural language</p>
+          </div>
+          <span class="badge badge-green">● Copilot Online</span>
+        </div>
+        <div class="v2-preset-row" style="margin-bottom:10px;">
+          <button type="button" class="v2-chip-btn" data-copilot-cmd="swap 10 QUSDT to QCOIN">swap 10 QUSDT to QCOIN</button>
+          <button type="button" class="v2-chip-btn" data-copilot-cmd="check quantum status">check quantum status</button>
+          <button type="button" class="v2-chip-btn" data-copilot-cmd="show my RWA yield">show my RWA yield</button>
+        </div>
+        <form id="v2CopilotForm" class="v2-copilot-form">
+          <input id="v2CopilotInput" type="text" placeholder="Ask QCOIN AI Copilot (e.g. swap 10 QUSDT to QCOIN)..." required />
+          <button id="btnV2CopilotSend" type="submit" class="btn btn-primary btn-sm">Run Copilot</button>
+        </form>
+        <div id="v2CopilotLog" class="v2-copilot-log">
+          <div class="v2-chat-msg bot"><strong>QCOIN AI Copilot:</strong> Ready. Try a command above to swap tokens, check post-quantum security, or inspect your RWA yield.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PILLAR 5: POST-QUANTUM SECURITY ==================== -->
+    <section id="tab-quantum" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Post-Quantum Security Layer</h2>
+              <p class="muted">CRYSTALS-Dilithium (ML-DSA-65) &amp; Kyber (ML-KEM-768)</p>
+            </div>
+            <span id="v2QuantumScoreBadge" class="badge badge-green">🛡 Threat Resistance: 100/100</span>
+          </div>
+
+          <div class="v2-quantum-score-card">
+            <div class="v2-qscore-ring">
+              <strong id="v2QuantumScoreNum">100</strong>
+              <span>/ 100</span>
+            </div>
+            <div class="v2-qscore-meta">
+              <div><strong>Quantum Threat Resistance</strong></div>
+              <p class="muted">NIST FIPS 204 (ML-DSA-65) + FIPS 203 (ML-KEM-768) lattice cryptography protecting all balances and signatures.</p>
+              <div class="v2-shield-row">
+                <span>Quantum Vault Shield: <strong id="v2VaultShieldLabel" class="txt-green">ARMED</strong></span>
+                <button id="btnV2ToggleShield" type="button" class="btn btn-accent btn-sm">🛡 Toggle Vault Shield</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="v2-key-box">
+            <div class="v2-key-row">
+              <span class="label">ML-DSA-65 Signing Public Key Fingerprint</span>
+              <code id="v2DilithiumFp">MLDSA65-00000000-00000000</code>
+            </div>
+            <div class="v2-key-row">
+              <span class="label">ML-KEM-768 Encryption Key Fingerprint</span>
+              <code id="v2KyberFp">MLKEM768-00000000-00000000</code>
+            </div>
+            <div class="v2-key-meta">
+              <span>Key Rotations: <strong id="v2KeyRotations">1</strong></span>
+              <span>Verified Signatures: <strong id="v2SigCount">3</strong></span>
+            </div>
+          </div>
+
+          <button id="btnV2RotateKey" type="button" class="btn btn-primary" style="width:100%;margin-top:12px;">↻ Rotate Post-Quantum Keypair</button>
+          <div id="v2QuantumStatus" class="status-msg"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Quantum Signature Tester</h2>
+              <p class="muted">Sign any message or tx hash with deterministic ML-DSA-65 proof &amp; verify on-chain</p>
+            </div>
+            <span class="badge badge-cyan">NIST PQC Level 3</span>
+          </div>
+          <form id="v2QuantumSignForm" class="form-stack">
+            <label class="field">
+              <span>Message or Transaction Hash to Sign</span>
+              <textarea id="v2QuantumMsg" rows="3" placeholder="Authorize QCOIN Chain v2.8.0 Post-Quantum Transfer" required>Authorize QCOIN Chain v2.8.0 Post-Quantum Transfer</textarea>
+            </label>
+            <button id="btnV2QuantumSign" type="submit" class="btn btn-primary btn-xl">✍ Sign &amp; Verify On-Chain (ML-DSA-65)</button>
+          </form>
+          <div id="v2QuantumProofBox" class="v2-proof-box hidden">
+            <div class="v2-proof-head">
+              <span id="v2ProofVerdict" class="badge badge-green">✓ VALID — NIST PQC Level 3</span>
+              <span id="v2ProofSize" class="muted">3,309 bytes (FIPS 204)</span>
+            </div>
+            <div class="v2-key-row">
+              <span class="label">SHA-256 Message Hash</span>
+              <code id="v2ProofMsgHash">—</code>
+            </div>
+            <div class="v2-key-row">
+              <span class="label">ML-DSA-65 Signature Proof</span>
+              <code id="v2ProofSig" style="word-break:break-all;">—</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ==================== PILLAR 6: CROSS-CHAIN QUANTUM BRIDGE & VALIDATOR EXPLORER ==================== -->
+    <section id="tab-bridge" class="tab-panel">
+      <div class="v21-net-bar" aria-label="Live Mainnet Telemetry">
+        <div class="v21-net-stat"><span class="label">Latest Block Height</span><strong id="v21NetHeight">#1,482,940</strong></div>
+        <div class="v21-net-stat"><span class="label">Live Network TPS</span><strong id="v21NetTps" class="txt-cyan">0 TPS</strong></div>
+        <div class="v21-net-stat"><span class="label">Active Validators</span><strong id="v21NetVals" class="txt-green">128</strong></div>
+        <div class="v21-net-stat"><span class="label">Total Staked QCOIN</span><strong id="v21NetStaked">48.42M QCOIN</strong></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Cross-Chain Quantum Bridge</h2>
+              <p class="muted">Instant multi-chain asset transfers secured by ML-DSA-65 relay proofs</p>
+            </div>
+            <span class="badge badge-green">🛡 ML-DSA-65 Relay Proof</span>
+          </div>
+          <form id="v21BridgeForm" class="form-stack">
+            <div class="field-row">
+              <label class="field">
+                <span>Source Chain</span>
+                <select id="v21BridgeFrom">
+                  <option value="QCOIN Chain" selected>QCOIN Chain</option>
+                  <option value="BSC Mainnet">BSC Mainnet</option>
+                  <option value="Ethereum">Ethereum</option>
+                  <option value="Solana">Solana</option>
+                  <option value="Arbitrum">Arbitrum</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Destination Chain</span>
+                <select id="v21BridgeTo">
+                  <option value="QCOIN Chain">QCOIN Chain</option>
+                  <option value="BSC Mainnet" selected>BSC Mainnet</option>
+                  <option value="Ethereum">Ethereum</option>
+                  <option value="Solana">Solana</option>
+                  <option value="Arbitrum">Arbitrum</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>Asset</span>
+                <select id="v21BridgeAsset">
+                  <option value="QCOIN" selected>QCOIN</option>
+                  <option value="QCN">QTM</option>
+                  <option value="QUSDT">QUSDT</option>
+                  <option value="qBTC">qBTC</option>
+                  <option value="qETH">qETH</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Amount</span>
+                <input id="v21BridgeAmount" type="number" step="any" min="0.0001" value="100" required />
+              </label>
+            </div>
+            <div class="v2-quote-box">
+              <div class="v2-quote-row"><span>Estimated Arrival</span><strong class="txt-cyan">~12s (Quantum Fast Relay)</strong></div>
+              <div class="v2-quote-row"><span>Bridge Fee</span><span id="v21BridgeFeeOut">0.0500 QCOIN (0.05%)</span></div>
+              <div class="v2-quote-row"><span>Estimated Receive</span><strong id="v21BridgeNetOut" class="txt-green">99.9500 QCOIN</strong></div>
+              <div class="v2-quote-row"><span>Relay Security</span><strong class="txt-green">ML-DSA-65 Post-Quantum Proof</strong></div>
+            </div>
+            <button id="btnV21BridgeSubmit" type="submit" class="btn btn-primary btn-xl">🌉 Bridge Assets Now</button>
+            <div id="v21BridgeStatus" class="status-msg"></div>
+          </form>
+
+          <hr class="v2-divider" />
+          <h3 class="v21-subhead">Bridge Transfer History</h3>
+          <div id="v21BridgeHistory" class="v2-stack"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Mainnet Validator Explorer</h2>
+              <p class="muted">Delegate QCOIN to active validators for 18.5%–24.0% APR</p>
+            </div>
+            <span class="badge badge-gold">⚡ 99.9%+ Uptime</span>
+          </div>
+          <div class="v21-inline-ctrl">
+            <label class="field">
+              <span>Delegation Amount (QCOIN)</span>
+              <input id="v21DelegateAmount" type="number" step="any" min="1" value="50" />
+            </label>
+          </div>
+          <div id="v21ValidatorsList" class="v2-stack"></div>
+          <div id="v21ValStatus" class="status-msg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PILLAR 7: QCOIN LAUNCHPAD, DAO GOVERNANCE & BURN TRACKER ==================== -->
+    <section id="tab-launchpad" class="tab-panel">
+      <div class="card v21-mb">
+        <div class="card-head">
+          <div>
+            <h2>QCOIN Launchpad — IDO &amp; RWA Offerings</h2>
+            <p class="muted">Early-access AI compute IDOs, fractional Dubai real estate &amp; 0-gas payment networks</p>
+          </div>
+          <span class="badge badge-cyan">🚀 3 Live Offerings</span>
+        </div>
+        <div class="v21-inline-ctrl">
+          <label class="field">
+            <span>Commit Amount (QUSDT / QCOIN)</span>
+            <input id="v21LaunchpadCommitAmt" type="number" step="any" min="1" value="100" />
+          </label>
+        </div>
+        <div id="v21LaunchpadList" class="v21-grid-3"></div>
+        <div id="v21LaunchpadStatus" class="status-msg"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>On-Chain DAO Governance</h2>
+              <p class="muted">Vote on QIPs weighted by your QCOIN balance + validator stake</p>
+            </div>
+            <span class="badge badge-gold">Voting Power: <strong id="v21DaoPower">1,400.00 QCOIN</strong></span>
+          </div>
+          <div id="v21DaoProposalsList" class="v2-stack"></div>
+          <div id="v21DaoStatus" class="status-msg"></div>
+
+          <hr class="v2-divider" />
+          <h3 class="v21-subhead">Create Live Governance Proposal</h3>
+          <form id="v21DaoProposeForm" class="form-stack">
+            <div class="field-row">
+              <label class="field">
+                <span>Proposal Title</span>
+                <input id="v21PropTitle" type="text" placeholder="e.g. Expand AI GPU Staking Rewards by 5%" required />
+              </label>
+              <label class="field">
+                <span>Category</span>
+                <select id="v21PropCategory">
+                  <option value="Protocol Upgrade">Protocol Upgrade</option>
+                  <option value="Treasury & RWA">Treasury &amp; RWA</option>
+                  <option value="Tokenomics">Tokenomics</option>
+                  <option value="AI Compute">AI Compute</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Summary</span>
+              <input id="v21PropSummary" type="text" placeholder="Brief rationale for QCOIN holders..." />
+            </label>
+            <button id="btnV21PropSubmit" type="submit" class="btn btn-secondary">🗳 Publish Live Proposal</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live QCOIN Deflationary Burn Tracker</h2>
+              <p class="muted">Permanent verifiable supply reduction across bridge, DEX &amp; community burns</p>
+            </div>
+            <span class="badge badge-gold">🔥 Deflationary</span>
+          </div>
+          <div class="v21-burn-stats">
+            <div class="v21-burn-cell"><span class="label">Total Supply</span><strong id="v21BurnTotalSupply">100,000,000 QCOIN</strong></div>
+            <div class="v21-burn-cell"><span class="label">Total Burned</span><strong id="v21BurnTotalBurned" class="txt-gold">4,825,410.50 QCOIN (4.825%)</strong></div>
+            <div class="v21-burn-cell"><span class="label">Circulating Supply</span><strong id="v21BurnCirculating" class="txt-green">95,174,589.50 QCOIN</strong></div>
+          </div>
+
+          <form id="v21BurnForm" class="form-stack v21-mb">
+            <div class="field-row">
+              <label class="field">
+                <span>Burn Amount (QCOIN)</span>
+                <input id="v21BurnAmount" type="number" step="any" min="0.1" value="25" required />
+              </label>
+              <label class="field">
+                <span>Burn Memo</span>
+                <input id="v21BurnMemo" type="text" value="Community Deflationary Burn" />
+              </label>
+            </div>
+            <button id="btnV21BurnSubmit" type="submit" class="btn btn-primary">🔥 Burn QCOIN Permanently</button>
+            <div id="v21BurnStatus" class="status-msg"></div>
+          </form>
+
+          <hr class="v2-divider" />
+          <h3 class="v21-subhead">Recent On-Chain Burn Log</h3>
+          <div id="v21BurnLog" class="v2-stack"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== TAB 1: DAILY MOBILE MINING ==================== -->
-    <section id="tab-mine" class="tab-panel active">
+    <section id="tab-mine" class="tab-panel">
+      <!-- TESTNET / MAINNET LAUNCHING SOON STATUS BANNER -->
+      <div class="card qtm-net-banner" style="margin-bottom:14px;">
+        <div class="qtm-net-row">
+          <div>
+            <div class="qtm-net-title"><span class="qtm-badge-sym">QTM</span> Quantum Coin · Fixed Max Supply: <strong>10,000,000,000 QTM</strong></div>
+            <div class="muted" style="font-size:12px;">Testnet &amp; Mainnet are <strong>launching soon</strong>. Mainnet transfers stay locked until official launch; no real QTM funds move yet.</div>
+          </div>
+          <div class="qtm-net-pills">
+            <button type="button" class="btn btn-sm qtm-net-opt active" data-net-mode="testnet">🧪 Testnet · Launching Soon</button>
+            <button type="button" class="btn btn-sm qtm-net-opt locked" data-net-mode="mainnet">🔒 Mainnet · Launching Soon</button>
+          </div>
+        </div>
+      </div>
+
       <div class="grid-2">
         <div class="card mine-hero">
           <div class="card-head">
             <div>
-              <h2>Daily Mobile Mining</h2>
-              <p class="muted">Tap once every 24 hours to mint real on-chain QCN rewards</p>
+              <h2>Daily QTM Mobile Mining</h2>
+              <p class="muted">Tap once every 24h to mine Quantum Coin (QTM) · Automatic halving schedule</p>
             </div>
             <span id="mineStreakBadge" class="badge badge-gold">🔥 Day 0 Streak · 1.0x</span>
+          </div>
+
+          <!-- DECREASING MINING RATE / HALVING STRIP -->
+          <div class="qtm-halving-box">
+            <div class="qtm-halving-grid">
+              <div>
+                <span class="label">Current Halving Era</span>
+                <strong id="mineHalvingEra">Era 1 · 10.0 QTM/day base</strong>
+              </div>
+              <div>
+                <span class="label">Next Reduction</span>
+                <strong id="mineNextHalvingRate">5.0 QTM/day (-50%)</strong>
+              </div>
+              <div>
+                <span class="label">Next Halving In</span>
+                <strong id="mineHalvingCountdown">Calculating...</strong>
+              </div>
+            </div>
           </div>
 
           <div class="ring-wrap">
@@ -72,36 +1327,36 @@
             <div class="ring-center">
               <div id="mineRingLabel" class="ring-label">READY TO MINE</div>
               <div id="mineCountdown" class="ring-time">00:00:00</div>
-              <div id="mineNextReward" class="ring-reward">+10.0 QCN</div>
+              <div id="mineNextReward" class="ring-reward">+10.0 QTM</div>
             </div>
           </div>
 
-          <button id="btnClaimMine" class="btn btn-primary btn-xl">⛏ Start Daily Mining · Claim QCN</button>
+          <button id="btnClaimMine" class="btn btn-primary btn-xl">⛏ Start Daily Mining · Claim QTM</button>
           <div id="mineStatusMsg" class="status-msg"></div>
 
           <div class="mini-stats">
             <div class="mini-stat">
               <span class="label">Daily Rate</span>
-              <strong id="mineRateVal">10.0 QCN/day</strong>
+              <strong id="mineRateVal">10.0 QTM/day</strong>
             </div>
             <div class="mini-stat">
               <span class="label">Total Mined</span>
-              <strong id="mineTotalVal">0.00 QCN</strong>
+              <strong id="mineTotalVal">0.00 QTM</strong>
             </div>
             <div class="mini-stat">
               <span class="label">Claims</span>
               <strong id="mineClaimsVal">0</strong>
             </div>
             <div class="mini-stat">
-              <span class="label">Max Bonus</span>
-              <strong>2.0x (20 QCN)</strong>
+              <span class="label">Shop Boost</span>
+              <strong id="mineShopBoostVal">+0% (1.0x)</strong>
             </div>
           </div>
 
           <div class="pool-bar-wrap">
             <div class="pool-bar-head">
-              <span>Mobile Mining Pool (40% · 400M QCN)</span>
-              <span id="minePoolRem">400,000,000 QCN left</span>
+              <span>Mining &amp; Referral Pool (40% · 4B / 10B QTM Cap)</span>
+              <span id="minePoolRem">4,000,000,000 QTM left</span>
             </div>
             <div class="progress-track">
               <div id="minePoolFill" class="progress-fill" style="width: 100%"></div>
@@ -112,11 +1367,12 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2>Live Miners Leaderboard</h2>
-              <p class="muted">Verified on-chain ML-DSA-65 mining rewards</p>
+              <h2>Live QTM Miners Leaderboard</h2>
+              <p class="muted">Real miners ranked by total mined QTM (no fake accounts)</p>
             </div>
             <button id="btnRefreshLeaderboard" class="btn btn-ghost btn-sm">Refresh</button>
           </div>
+          <div id="lbYourRank" class="qtm-your-rank">Your Rank: <strong>Unranked</strong> · Claim QTM to join the leaderboard</div>
           <div class="kpi-row-3">
             <div class="kpi-mini">
               <span class="label">Total Miners</span>
@@ -128,11 +1384,11 @@
             </div>
             <div class="kpi-mini">
               <span class="label">Total Mined</span>
-              <strong id="lbTotalMined">0 QCN</strong>
+              <strong id="lbTotalMined">0 QTM</strong>
             </div>
           </div>
           <div id="leaderboardList" class="list-box">
-            <div class="empty-state">Be the first miner today — tap Claim QCN!</div>
+            <div class="empty-state">Be the first miner today — tap Claim QTM!</div>
           </div>
         </div>
       </div>
@@ -142,16 +1398,16 @@
         <div class="card-head">
           <div>
             <h2>Referral &amp; Team Mining Boost</h2>
-            <p class="muted">Invite friends for +25% daily mining rate per friend (up to +200%) &amp; +5 QCN welcome bonus</p>
+            <p class="muted">Invite friends: they get <strong>+5 QTM</strong>, you get <strong>+10 QTM</strong> + <strong>+25%</strong> mining boost per friend (up to +200%)</p>
           </div>
           <span id="refBoostBadge" class="badge badge-cyan">🚀 Team Boost: +0% (1.00x)</span>
         </div>
 
-        <div class="grid-2" style="margin-bottom: 0;">
+        <div class="grid-2" style="margin-bottom: 12px;">
           <div class="ref-panel">
             <span class="label">Your Unique Referral Code</span>
             <div class="ref-code-row">
-              <code id="refMyCode" class="ref-code-display">QCN-......</code>
+              <code id="refMyCode" class="ref-code-display">QTM-......</code>
               <button id="btnCopyRefCode" class="btn btn-primary btn-sm">📋 Copy</button>
               <button id="btnShareRefLink" class="btn btn-ghost btn-sm">↗ Share Invite</button>
             </div>
@@ -172,14 +1428,64 @@
           </div>
 
           <div class="ref-panel">
-            <span class="label">Enter a Friend's Referral Code (+5 QCN Instant Bonus)</span>
+            <span class="label">Enter a Friend's Referral Code (+5 QTM for you · +10 QTM for them)</span>
             <form id="refApplyForm" class="ref-apply-row">
-              <input id="refCodeInput" type="text" placeholder="QCN-XXXXXX" maxlength="16" autocomplete="off" />
-              <button id="btnApplyRef" type="submit" class="btn btn-accent btn-sm">Apply +5 QCN</button>
+              <input id="refCodeInput" type="text" placeholder="QTM-XXXXXX" maxlength="16" autocomplete="off" />
+              <button id="btnApplyRef" type="submit" class="btn btn-accent btn-sm">Apply +5 QTM</button>
             </form>
             <div id="refStatusMsg" class="status-msg"></div>
             <div id="refAppliedNote" class="muted" style="font-size: 12px; margin-top: 6px;"></div>
           </div>
+        </div>
+
+        <div>
+          <span class="label" style="display:block;margin-bottom:6px;">Your Invited Friends</span>
+          <div id="refFriendsList" class="list-box" style="max-height:180px;">
+            <div class="empty-state">No invited friends yet. Share your QTM referral code above!</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB SHOP: QUANTUM COIN (QTM) BOOST & UPGRADE SHOP ==================== -->
+    <section id="tab-shop" class="tab-panel">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-head">
+          <div>
+            <h2>🛒 QTM Boost &amp; Upgrade Shop</h2>
+            <p class="muted">Spend mined QTM on temporary mining boosts &amp; digital upgrades. Spent QTM returns to the 4B Mining Pool to preserve the 10B supply cap.</p>
+          </div>
+          <span id="shopBalanceBadge" class="badge badge-cyan">Balance: 0.00 QTM</span>
+        </div>
+        <div class="kpi-row-3">
+          <div class="kpi-mini">
+            <span class="label">Active Shop Boost</span>
+            <strong id="shopActiveBoost">+0% (1.00x)</strong>
+          </div>
+          <div class="kpi-mini">
+            <span class="label">Streak Shield</span>
+            <strong id="shopStreakShield">Inactive</strong>
+          </div>
+          <div class="kpi-mini">
+            <span class="label">Pioneer Badge</span>
+            <strong id="shopPioneerBadge">Not Owned</strong>
+          </div>
+        </div>
+        <div id="shopStatusMsg" class="status-msg"></div>
+      </div>
+
+      <div id="shopCatalogGrid" class="qtm-shop-grid"></div>
+
+      <div class="card" style="margin-top:14px;">
+        <div class="card-head">
+          <div>
+            <h2>Your Active Boosts &amp; Purchase History</h2>
+            <p class="muted">Timed boosts apply automatically to your daily mining rate and expire on schedule</p>
+          </div>
+          <button id="btnRefreshShop" class="btn btn-ghost btn-sm">Refresh</button>
+        </div>
+        <div id="shopHistoryList" class="list-box">
+          <div class="empty-state">No shop purchases yet. Buy a boost above to accelerate your QTM mining!</div>
         </div>
       </div>
     </section>
@@ -196,14 +1502,14 @@
             </div>
             <div class="wallet-balance-row">
               <span id="walletBalance" class="big-balance">0.0000</span>
-              <span class="big-unit">QCN</span>
+              <span class="big-unit">QTM</span>
             </div>
             <div class="wallet-meta">
               Nonce: <strong id="walletNonce">0</strong> · Txs: <strong id="walletTxCount">0</strong>
             </div>
           </div>
           <div class="wallet-btn-group">
-            <button id="btnFaucet" class="btn btn-accent btn-sm">💧 Faucet +1,000 QCN</button>
+            <button id="btnFaucet" class="btn btn-accent btn-sm">💧 Faucet +1,000 QTM</button>
             <button id="btnNewWallet" class="btn btn-ghost btn-sm">+ New Wallet</button>
             <button id="btnImportWallet" class="btn btn-ghost btn-sm">Import Key</button>
             <button id="btnBackupWallet" class="btn btn-ghost btn-sm">Backup Key</button>
@@ -216,7 +1522,7 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2>Receive QCN</h2>
+              <h2>Receive QTM</h2>
               <p class="muted">Share your quantum-safe address or scan QR code</p>
             </div>
           </div>
@@ -237,8 +1543,8 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2>Send QCN</h2>
-              <p class="muted">Instant ML-DSA-65 signed transfer (0.001 QCN fee)</p>
+              <h2>Send QTM</h2>
+              <p class="muted">Instant ML-DSA-65 signed transfer (0.001 QTM fee)</p>
             </div>
           </div>
           <form id="sendForm" class="form-stack">
@@ -248,7 +1554,7 @@
             </label>
             <div class="field-row">
               <label class="field">
-                <span>Amount (QCN)</span>
+                <span>Amount (QTM)</span>
                 <input id="sendAmount" type="number" step="0.0001" min="0.0001" placeholder="10.0" required />
               </label>
               <label class="field">
@@ -257,12 +1563,12 @@
               </label>
             </div>
             <div class="quick-amounts">
-              <button type="button" class="chip" data-amt="5">5 QCN</button>
-              <button type="button" class="chip" data-amt="10">10 QCN</button>
-              <button type="button" class="chip" data-amt="50">50 QCN</button>
+              <button type="button" class="chip" data-amt="5">5 QTM</button>
+              <button type="button" class="chip" data-amt="10">10 QTM</button>
+              <button type="button" class="chip" data-amt="50">50 QTM</button>
               <button type="button" class="chip" data-amt="max">MAX</button>
             </div>
-            <button id="btnSendTx" type="submit" class="btn btn-primary">⚡ Sign &amp; Send QCN</button>
+            <button id="btnSendTx" type="submit" class="btn btn-primary">⚡ Sign &amp; Send QTM</button>
             <div id="sendStatusMsg" class="status-msg"></div>
           </form>
         </div>
@@ -287,20 +1593,20 @@
     <section id="tab-stake" class="tab-panel">
       <div class="kpi-grid">
         <div class="kpi-card">
-          <span class="label">Total Staked QCN</span>
-          <strong id="stakeTotalStaked">0.00 QCN</strong>
+          <span class="label">Total Staked QTM</span>
+          <strong id="stakeTotalStaked">0.00 QTM</strong>
         </div>
         <div class="kpi-card">
           <span class="label">Live Earned Rewards</span>
-          <strong id="stakeLivePending" style="color: var(--green);">0.000000 QCN</strong>
+          <strong id="stakeLivePending" style="color: var(--green);">0.000000 QTM</strong>
         </div>
         <div class="kpi-card">
           <span class="label">Total Claimed Yield</span>
-          <strong id="stakeTotalClaimed">0.0000 QCN</strong>
+          <strong id="stakeTotalClaimed">0.0000 QTM</strong>
         </div>
         <div class="kpi-card">
           <span class="label">Spendable Balance</span>
-          <strong id="stakeSpendableBal">0.0000 QCN</strong>
+          <strong id="stakeSpendableBal">0.0000 QTM</strong>
         </div>
       </div>
 
@@ -308,7 +1614,7 @@
         <div class="card-head">
           <div>
             <h2>Quantum Staking &amp; Yield Vault</h2>
-            <p class="muted">Lock QCN on-chain to earn real-time post-quantum validator rewards</p>
+            <p class="muted">Lock QTM on-chain to earn real-time post-quantum validator rewards</p>
           </div>
           <button id="btnRefreshStake" class="btn btn-ghost btn-sm">Refresh</button>
         </div>
@@ -319,30 +1625,30 @@
               <strong>Flexible / 7-Day</strong>
               <span class="badge badge-cyan">12% APY</span>
             </div>
-            <p class="muted">Min 1 QCN · Flexible testnet liquidity</p>
-            <div class="pool-meta">TVL: <span data-tvl="flexible-7d">0 QCN</span></div>
+            <p class="muted">Min 1 QTM · Flexible testnet liquidity</p>
+            <div class="pool-meta">TVL: <span data-tvl="flexible-7d">0 QTM</span></div>
           </div>
           <div class="pool-card" data-pool="quantum-30d">
             <div class="pool-head">
               <strong>30-Day Yield</strong>
               <span class="badge badge-gold">24% APY</span>
             </div>
-            <p class="muted">Min 5 QCN · Balanced validator yield</p>
-            <div class="pool-meta">TVL: <span data-tvl="quantum-30d">0 QCN</span></div>
+            <p class="muted">Min 5 QTM · Balanced validator yield</p>
+            <div class="pool-meta">TVL: <span data-tvl="quantum-30d">0 QTM</span></div>
           </div>
           <div class="pool-card" data-pool="quantum-90d">
             <div class="pool-head">
               <strong>90-Day Quantum Lock</strong>
               <span class="badge badge-green">42% APY</span>
             </div>
-            <p class="muted">Min 10 QCN · Maximum quantum APY</p>
-            <div class="pool-meta">TVL: <span data-tvl="quantum-90d">0 QCN</span></div>
+            <p class="muted">Min 10 QTM · Maximum quantum APY</p>
+            <div class="pool-meta">TVL: <span data-tvl="quantum-90d">0 QTM</span></div>
           </div>
         </div>
 
         <form id="stakeForm" class="stake-form-bar">
           <label class="field" style="flex: 1;">
-            <span>Stake Amount (QCN) · Selected Pool: <strong id="selectedPoolLabel">Flexible / 7-Day (12% APY)</strong></span>
+            <span>Stake Amount (QTM) · Selected Pool: <strong id="selectedPoolLabel">Flexible / 7-Day (12% APY)</strong></span>
             <input id="stakeAmountInput" type="number" step="0.1" min="1" placeholder="100" required />
           </label>
           <div class="quick-amounts" style="align-self: flex-end; margin-bottom: 4px;">
@@ -351,7 +1657,7 @@
             <button type="button" class="chip stake-chip" data-amt="500">500</button>
             <button type="button" class="chip stake-chip" data-amt="max">MAX</button>
           </div>
-          <button id="btnStakeNow" type="submit" class="btn btn-primary" style="align-self: flex-end;">🔒 Stake QCN</button>
+          <button id="btnStakeNow" type="submit" class="btn btn-primary" style="align-self: flex-end;">🔒 Stake QTM</button>
         </form>
         <div id="stakeStatusMsg" class="status-msg"></div>
       </div>
@@ -364,7 +1670,7 @@
           </div>
         </div>
         <div id="stakePositionsList" class="list-box">
-          <div class="empty-state">No stake positions yet. Select a pool above and stake QCN to start earning yield!</div>
+          <div class="empty-state">No stake positions yet. Select a pool above and stake QTM to start earning yield!</div>
         </div>
       </div>
     </section>
@@ -408,7 +1714,7 @@
               </div>
               <div class="swap-input-row">
                 <select id="swapFromToken" class="token-select">
-                  <option value="QCN" selected>QCN</option>
+                  <option value="QCN" selected>QTM</option>
                   <option value="USDT">USDT</option>
                   <option value="BTC">BTC</option>
                   <option value="SOL">SOL</option>
@@ -428,7 +1734,7 @@
               </div>
               <div class="swap-input-row">
                 <select id="swapToToken" class="token-select">
-                  <option value="QCN">QCN</option>
+                  <option value="QCN">QTM</option>
                   <option value="USDT" selected>USDT</option>
                   <option value="BTC">BTC</option>
                   <option value="SOL">SOL</option>
@@ -462,7 +1768,7 @@
           </div>
           <span class="label" style="display:block; margin-bottom: 8px;">Recent Swaps</span>
           <div id="swapHistoryList" class="list-box">
-            <div class="empty-state">No swaps yet. Swap QCN ↔ USDT, BTC, or SOL on the left!</div>
+            <div class="empty-state">No swaps yet. Swap QTM ↔ USDT, BTC, or SOL on the left!</div>
           </div>
         </div>
       </div>
@@ -473,62 +1779,61 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h2>QChain (QCN) Roadmap</h2>
-            <p class="muted">From post-quantum mobile mining testnet to global exchange listings</p>
+            <h2>Quantum Coin (QTM) Roadmap</h2>
+            <p class="muted">Post-quantum mobile mining, Testnet &amp; Mainnet launching soon</p>
           </div>
-          <span class="badge badge-cyan">Fixed Supply: 1,000,000,000 QCN</span>
+          <span class="badge badge-cyan">Fixed Supply: 10,000,000,000 QTM</span>
         </div>
         <div class="roadmap-grid">
           <div class="phase-card phase-live">
             <div class="phase-top">
               <span class="phase-num">PHASE 1</span>
-              <span class="pill pill-live"><span class="dot"></span>LIVE NOW</span>
+              <span class="pill pill-live"><span class="dot"></span>IN PREPARATION</span>
             </div>
-            <h3>Testnet, ML-DSA-65 &amp; Daily Mobile Mining</h3>
+            <h3>Wallet Preview, ML-DSA-65 &amp; Decreasing QTM Mining</h3>
             <ul>
               <li>NIST FIPS 204 (ML-DSA-65) post-quantum signatures &amp; SHA3-256</li>
-              <li>Parallel conflict-free execution engine (50,000+ Peak TPS)</li>
-              <li>24h Daily Mobile Mining with streak multiplier up to 2.0x</li>
-              <li>Live Web Explorer, QR Send/Receive Wallet &amp; Android APK</li>
+              <li>10,000,000,000 QTM fixed cap with automatic 90-day mining halving</li>
+              <li>Referral team rewards (+5 QTM / +10 QTM), Leaderboard &amp; QTM Shop</li>
+              <li>Encrypted local wallet storage &amp; real BSC assets (QCOIN, QCN, QMEME)</li>
             </ul>
           </div>
           <div class="phase-card">
             <div class="phase-top">
               <span class="phase-num">PHASE 2</span>
-              <span class="pill pill-next">Q1–Q2 2027</span>
+              <span class="pill pill-next">LAUNCHING SOON</span>
             </div>
-            <h3>Public Validators &amp; Security Audit</h3>
+            <h3>Public Testnet &amp; Security Audit</h3>
             <ul>
-              <li>Open permissionless BFT validator onboarding &amp; staking</li>
-              <li>Independent third-party post-quantum cryptography audit</li>
-              <li>Public bug bounty program &amp; hardware wallet SDK</li>
+              <li>Public QChain Testnet launch &amp; open BFT validator onboarding</li>
+              <li>Independent third-party post-quantum cryptography &amp; wallet audit</li>
+              <li>Client-side WASM ML-DSA-65 signing &amp; hardware wallet SDK</li>
               <li>Sybil-resistant mobile mining verification</li>
             </ul>
           </div>
           <div class="phase-card">
             <div class="phase-top">
               <span class="phase-num">PHASE 3</span>
-              <span class="pill pill-plan">Q3 2027</span>
+              <span class="pill pill-next">LAUNCHING SOON</span>
             </div>
-            <h3>Mainnet Launch &amp; Token Bridge</h3>
+            <h3>Mainnet Launch &amp; Verified Migration</h3>
             <ul>
-              <li>QChain Mainnet Genesis &amp; 1:1 verified testnet miner conversion</li>
-              <li>Cross-chain bridge (Ethereum, BSC, Solana wrapped QCN)</li>
-              <li>Smart contracts &amp; QRC-20 quantum-safe token standard</li>
-              <li>Google Play &amp; iOS App Store wallet release</li>
+              <li>QChain Mainnet Genesis (locked until official launch; no real QTM transfers yet)</li>
+              <li>Verified miner balance &amp; Pioneer Badge migration</li>
+              <li>Cross-chain bridge &amp; QRC-20 quantum-safe token standard</li>
+              <li>Official Mainnet unlock inside QChain Wallet</li>
             </ul>
           </div>
           <div class="phase-card">
             <div class="phase-top">
               <span class="phase-num">PHASE 4</span>
-              <span class="pill pill-plan">Q4 2027</span>
+              <span class="pill pill-plan">PLANNED</span>
             </div>
-            <h3>DEX &amp; CEX Listings</h3>
+            <h3>Ecosystem &amp; Exchange Expansion</h3>
             <ul>
-              <li>Initial DEX liquidity pools (Uniswap, PancakeSwap, Raydium)</li>
-              <li>CoinGecko &amp; CoinMarketCap live market tracking</li>
-              <li>Tier-2 &amp; Tier-1 CEX listings (MEXC, Gate.io, KuCoin, Bybit)</li>
-              <li>Merchant payments &amp; global QCN ecosystem grants</li>
+              <li>DEX liquidity pools &amp; community governance</li>
+              <li>Market tracking &amp; exchange listing applications after Mainnet launch</li>
+              <li>Merchant payments &amp; global QTM ecosystem grants</li>
             </ul>
           </div>
         </div>
@@ -539,47 +1844,48 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2>Tokenomics (1B QCN)</h2>
-              <p class="muted">Zero inflation · 50% of tx fees permanently burned</p>
+              <h2>Tokenomics (10,000,000,000 QTM)</h2>
+              <p class="muted">Hard-capped at 10 Billion QTM · Zero inflation · Automatic 90-day halving</p>
             </div>
           </div>
           <div class="tokenomics-bars">
             <div class="tok-row">
-              <div class="tok-head"><span>⛏ Mobile Mining Pool</span><strong>40% · 400,000,000 QCN</strong></div>
+              <div class="tok-head"><span>⛏ Mining &amp; Referral Rewards Pool</span><strong>40% · 4,000,000,000 QTM</strong></div>
               <div class="progress-track"><div class="progress-fill tok-c1" style="width:40%"></div></div>
             </div>
             <div class="tok-row">
-              <div class="tok-head"><span>🛡 Ecosystem &amp; Validators</span><strong>25% · 250,000,000 QCN</strong></div>
+              <div class="tok-head"><span>🛡 Ecosystem &amp; Validators</span><strong>25% · 2,500,000,000 QTM</strong></div>
               <div class="progress-track"><div class="progress-fill tok-c2" style="width:25%"></div></div>
             </div>
             <div class="tok-row">
-              <div class="tok-head"><span>💧 Liquidity &amp; Exchange Listings</span><strong>20% · 200,000,000 QCN</strong></div>
+              <div class="tok-head"><span>💧 Liquidity &amp; Exchange Reserve</span><strong>20% · 2,000,000,000 QTM</strong></div>
               <div class="progress-track"><div class="progress-fill tok-c3" style="width:20%"></div></div>
             </div>
             <div class="tok-row">
-              <div class="tok-head"><span>⚙ Core Team &amp; Security Audit</span><strong>15% · 150,000,000 QCN</strong></div>
+              <div class="tok-head"><span>⚙ Core Team, Treasury &amp; Audit</span><strong>15% · 1,500,000,000 QTM</strong></div>
               <div class="progress-track"><div class="progress-fill tok-c4" style="width:15%"></div></div>
             </div>
           </div>
+          <p class="muted" style="font-size:12px;margin-top:10px;">Total Allocation: 4B + 2.5B + 2B + 1.5B = <strong>10,000,000,000 QTM (100%)</strong>. Mining starts at 10.0 QTM/day base and halves every 90 days (or at 50%/75%/87.5%/93.75% pool usage).</p>
         </div>
 
-        <!-- EXCHANGE LISTING READINESS -->
+        <!-- NETWORK & LAUNCH READINESS -->
         <div class="card">
           <div class="card-head">
             <div>
-              <h2>Exchange Listing Readiness</h2>
-              <p class="muted">Checklist for CoinGecko, CMC, DEX &amp; CEX listings</p>
+              <h2>Testnet &amp; Mainnet Readiness</h2>
+              <p class="muted">Honest status — no launch date claimed until ready</p>
             </div>
           </div>
           <ul class="checklist">
             <li class="done"><span>✓</span> NIST FIPS 204 ML-DSA-65 Post-Quantum Cryptography</li>
-            <li class="done"><span>✓</span> Fixed 1,000,000,000 QCN Supply &amp; Fee Burn Mechanics</li>
-            <li class="done"><span>✓</span> Public REST API, Block Explorer &amp; Sub-second Finality</li>
-            <li class="done"><span>✓</span> Signed Android Mobile Wallet &amp; Daily Mining App</li>
-            <li class="done"><span>✓</span> Cloud Deployment Config (Docker + Render 24/7 Ready)</li>
-            <li class="pending"><span>○</span> Independent Smart Contract &amp; L1 Cryptography Audit</li>
-            <li class="pending"><span>○</span> DEX Liquidity Lock &amp; Market Maker Integration</li>
-            <li class="pending"><span>○</span> CoinGecko / CoinMarketCap &amp; CEX Listing Submissions</li>
+            <li class="done"><span>✓</span> Fixed 10,000,000,000 QTM Supply &amp; Automatic Halving</li>
+            <li class="done"><span>✓</span> Referral Rewards, Real Leaderboard &amp; QTM Boost Shop</li>
+            <li class="done"><span>✓</span> Encrypted Local Wallet Keys &amp; AES-256-GCM KYC Storage</li>
+            <li class="done"><span>✓</span> Real BNB Smart Chain Assets (QCOIN, QCN, QMEME) Intact</li>
+            <li class="pending"><span>○</span> Public Testnet Launch (Launching Soon)</li>
+            <li class="pending"><span>○</span> Independent Cryptography &amp; Smart Contract Audit</li>
+            <li class="pending"><span>○</span> Mainnet Genesis Launch (Launching Soon — Locked)</li>
           </ul>
         </div>
       </div>
@@ -696,6 +2002,10 @@
             </div>
           </div>
 
+          <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer;line-height:1.45;">
+            <input id="kycConsentCheck" type="checkbox" style="margin-top:3px;width:16px;height:16px;flex-shrink:0;" />
+            <span>I consent to uploading my ID documents to the connected QChain server for KYC review (encrypted at rest; never uploaded automatically).</span>
+          </label>
           <button id="btnSubmitKyc" type="submit" class="btn btn-primary">🛡 Submit KYC for Verification</button>
           <div id="kycFormStatus" class="status-msg"></div>
         </form>
@@ -704,6 +2014,52 @@
 
     <!-- ==================== TAB 8: SECURITY & PROFILE ==================== -->
     <section id="tab-security" class="tab-panel">
+
+      <!-- AI & POST-QUANTUM BLOCKCHAIN DEFENSE SUITE (v2.8.0) -->
+      <div class="card" id="qtmSecurityDefenseCard" style="margin-bottom:14px;">
+        <div class="card-head">
+          <div>
+            <h2>🛡 AI &amp; Post-Quantum Defense Suite</h2>
+            <p class="muted">Real cryptographic and anti-abuse protections built into QChain Wallet &amp; Node (defense-in-depth; no system is claimed unbreakable)</p>
+          </div>
+          <span id="secDefenseBadge" class="badge badge-cyan">ML-DSA-65 · Active</span>
+        </div>
+        <div id="secDefenseGrid" class="qtm-sec-grid">
+          <div class="qtm-sec-item">
+            <div class="qtm-sec-top"><strong>Post-Quantum Signatures</strong><span class="tag tag-mine">CHAIN</span></div>
+            <p class="muted">NIST FIPS 204 ML-DSA-65 (1,952B pubkey · 3,309B sig) + SHA3-256 with domain separation.</p>
+          </div>
+          <div class="qtm-sec-item">
+            <div class="qtm-sec-top"><strong>Replay &amp; Double-Spend Guard</strong><span class="tag tag-mine">CHAIN</span></div>
+            <p class="muted">Strict monotonic nonces, tx hash deduplication &amp; mempool balance checks.</p>
+          </div>
+          <div class="qtm-sec-item">
+            <div class="qtm-sec-top"><strong>Encrypted Local Wallet Keys</strong><span class="tag tag-mine">WALLET</span></div>
+            <p class="muted">AES-256-GCM encryption for local keys &amp; mandatory private key for password reset.</p>
+          </div>
+          <div class="qtm-sec-item">
+            <div class="qtm-sec-top"><strong>Phishing &amp; Suspicious Tx Guard</strong><span class="tag tag-mine">WALLET + NODE</span></div>
+            <p class="muted">Blocks known scam/burn addresses, flags lookalike addresses &amp; &gt;80% drain anomalies.</p>
+          </div>
+          <div class="qtm-sec-item">
+            <div class="qtm-sec-top"><strong>Anti-Bot &amp; Sybil Mining Guard</strong><span class="tag">NODE</span></div>
+            <p class="muted">Limits multi-wallet mining &amp; referral farming per IP window (HTTP 429).</p>
+          </div>
+          <div class="qtm-sec-item">
+            <div class="qtm-sec-top"><strong>DDoS Flood &amp; Brute-Force Defense</strong><span class="tag">NODE</span></div>
+            <p class="muted">Per-IP sliding-window API rate limits, auth throttling &amp; AES-256-GCM KYC encryption.</p>
+          </div>
+        </div>
+        <div class="qtm-phish-tester" style="margin-top:12px;">
+          <span class="label" style="display:block;margin-bottom:6px;">Address &amp; Transaction Risk Scanner</span>
+          <div class="ref-apply-row" style="margin-top:0;">
+            <input id="secCheckAddrInput" type="text" placeholder="Paste qcn1... destination address to scan" style="text-transform:none;" />
+            <button id="btnSecCheckAddr" type="button" class="btn btn-primary btn-sm">Scan Address</button>
+          </div>
+          <div id="secCheckResult" class="status-msg"></div>
+        </div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
@@ -829,7 +2185,16 @@
 
   <!-- Mobile Bottom Navigation -->
   <nav class="bottom-nav" role="tablist" aria-label="Mobile Navigation">
-    <button class="bnav-btn active" data-tab="mine"><span>⛏</span><small>Mine</small></button>
+    <button class="bnav-btn" data-tab="zkstudio"><span>🕵️</span><small>ZK Studio</small></button>
+    <button class="bnav-btn" data-tab="vault"><span>🔐</span><small>Vault</small></button>
+    <button class="bnav-btn" data-tab="assets"><span>💎</span><small>Assets</small></button>
+    <button class="bnav-btn active" data-tab="defi"><span>🌊</span><small>DeFi</small></button>
+    <button class="bnav-btn" data-tab="rwa"><span>🏛</span><small>RWA</small></button>
+    <button class="bnav-btn" data-tab="proton"><span>⚡</span><small>Proton</small></button>
+    <button class="bnav-btn" data-tab="ai"><span>🤖</span><small>AI</small></button>
+    <button class="bnav-btn" data-tab="quantum"><span>🛡</span><small>Quantum</small></button>
+    <button class="bnav-btn" data-tab="mine"><span>⛏</span><small>Mine</small></button>
+    <button class="bnav-btn" data-tab="shop"><span>🛒</span><small>Shop</small></button>
     <button class="bnav-btn" data-tab="wallet"><span>◈</span><small>Wallet</small></button>
     <button class="bnav-btn" data-tab="stake"><span>🔒</span><small>Stake</small></button>
     <button class="bnav-btn" data-tab="swap"><span>⇄</span><small>Swap</small></button>
@@ -886,9 +2251,14 @@
       <div class="brand" style="justify-content:center;margin-bottom:6px;">
         <div class="brand-logo" aria-hidden="true">Q</div>
         <div>
-          <div class="brand-name">QChain <span class="symbol">QCN</span></div>
-          <div class="brand-sub">v1.2.0 · Post-Quantum Security · 1 Account = 1 Wallet</div>
+          <div class="brand-name">QCOIN Chain <span class="symbol">v2.1.0</span></div>
+          <div class="brand-sub">v2.0.0 · All-in-One Post-Quantum L1 · 1 Account = 1 Wallet</div>
         </div>
+      </div>
+
+      <div class="auth-conn-row">
+        <span id="authConnPill" class="pill pill-connecting"><span class="dot"></span><span id="authConnText">Waking Node...</span></span>
+        <button id="btnAuthSettings" type="button" class="btn btn-ghost btn-sm" style="padding:4px 10px;font-size:11.5px;">⚙ Node Settings</button>
       </div>
 
       <div id="authModeTabs" class="auth-tabs">
@@ -907,7 +2277,38 @@
           <input id="loginPassword" type="password" placeholder="Enter your password" required autocomplete="current-password" />
         </label>
         <button id="btnLoginSubmit" type="submit" class="btn btn-primary">🔐 Sign In &amp; Unlock Quantum Wallet</button>
+        <div class="auth-link-row">
+          <button id="btnShowReset" type="button" class="btn-text-link">Forgot Password / Reset Account?</button>
+        </div>
         <div id="loginStatusMsg" class="status-msg"></div>
+      </form>
+
+      <!-- FORGOT PASSWORD / RESET FORM -->
+      <form id="resetForm" class="form-stack hidden">
+        <p class="muted" style="font-size:12.5px;margin:0;">Reset your password on this device or recover using your backed-up ML-DSA-65 private key.</p>
+        <label class="field">
+          <span>Email or Phone Number</span>
+          <input id="resetIdentifier" type="text" placeholder="you@example.com or +923001234567" required />
+        </label>
+        <label class="field">
+          <span>Quantum Private Key <span class="muted">(required to verify wallet ownership)</span></span>
+          <textarea id="resetPrivateKey" rows="2" placeholder="Paste your backed-up ML-DSA-65 privateKeyHex (required)..." required></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>New Password (min 8 chars)</span>
+            <input id="resetNewPassword" type="password" minlength="8" placeholder="••••••••" required autocomplete="new-password" />
+          </label>
+          <label class="field">
+            <span>Confirm New Password</span>
+            <input id="resetConfirmPassword" type="password" minlength="8" placeholder="••••••••" required autocomplete="new-password" />
+          </label>
+        </div>
+        <button id="btnResetSubmit" type="submit" class="btn btn-primary">↻ Reset Password &amp; Sign In</button>
+        <div class="auth-link-row">
+          <button id="btnBackToLogin" type="button" class="btn-text-link">← Back to Sign In</button>
+        </div>
+        <div id="resetStatusMsg" class="status-msg"></div>
       </form>
 
       <!-- REGISTER FORM -->
@@ -947,8 +2348,12 @@
           </label>
         </div>
         <div class="lock-note">
-          🔒 Automatically creates &amp; binds <strong>1 unique NIST ML-DSA-65 wallet</strong> encrypted with your password.
+          🔒 Generates <strong>1 unique NIST ML-DSA-65 wallet on your device</strong>. Your private key never leaves your phone.
         </div>
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer;line-height:1.45;">
+          <input id="regConsentCheck" type="checkbox" style="margin-top:3px;width:16px;height:16px;flex-shrink:0;" />
+          <span>I consent to sending my profile info (name, email, phone, country, DOB) and <strong>public</strong> wallet address to the QChain temporary free test server (server data resets on restart). My quantum private key stays only on this device.</span>
+        </label>
         <button id="btnRegisterSubmit" type="submit" class="btn btn-primary">🚀 Create Account &amp; Bind Quantum Wallet</button>
         <div id="registerStatusMsg" class="status-msg"></div>
       </form>
@@ -1004,6 +2409,62 @@
   </div>
 
   <script src="qr.js"></script>
+
+  <!-- ONLINE SYNC CONSENT MODAL -->
+  <div id="onlineSyncConsentModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Connect Local Account to QChain Test Server?</h3>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.5;">
+        <p id="onlineSyncSummary" class="muted" style="margin:0;">
+          Your account exists locally on this device, and the online QChain server does not currently have it (the free test server resets data on restart).
+        </p>
+        <div style="background:rgba(0,229,255,0.07);border:1px solid rgba(0,229,255,0.25);border-radius:10px;padding:10px 12px;">
+          <div style="font-weight:700;color:#00e5ff;margin-bottom:4px;">What will be sent to the server:</div>
+          <div id="onlineSyncFields" style="font-size:12px;color:#e2e8f0;">Full name, email, phone, country, date of birth, and your <strong>public</strong> wallet address.</div>
+        </div>
+        <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);border-radius:10px;padding:10px 12px;">
+          <div style="font-weight:700;color:#34d399;margin-bottom:4px;">What stays private on your phone:</div>
+          <div style="font-size:12px;color:#e2e8f0;">Your <strong>quantum private key</strong> (never leaves your device) and any KYC photos (never uploaded automatically).</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button id="btnConfirmOnlineSync" type="button" class="btn btn-primary" style="flex:1;">Consent &amp; Sync Online</button>
+          <button id="btnDeclineOnlineSync" type="button" class="btn btn-ghost" style="flex:1;">Stay in Local Mode</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="wasm_exec.js"></script>
+  <script src="pq-signer.js"></script>
   <script src="app.js"></script>
+  <script src="v2-suite.js"></script>
+  <script src="v21-suite.js"></script>
+  <script src="v22-assets.js"></script>
+  <script src="v23-vault.js"></script>
+  <script src="v24-zk-studio.js"></script>
+  <script src="v25-bsc-qcoin.js"></script>
+  <script src="v26-qcoin-tools.js"></script>
+  <!-- ==================== MAINNET LAUNCHING SOON MODAL ==================== -->
+  <div id="mainnetSoonModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-head">
+        <h2>🔒 QChain Mainnet · Launching Soon</h2>
+        <button id="btnCloseMainnetModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="form-stack">
+        <p style="margin:0;line-height:1.5;">QChain <strong>Testnet</strong> and <strong>Mainnet</strong> for <strong>Quantum Coin (QTM)</strong> are launching soon.</p>
+        <div class="lock-note">
+          Mainnet is currently <strong>locked</strong> until official launch. No real QTM funds can be sent or received on Mainnet yet. Your mined QTM, referral team, shop badges, and encrypted wallet remain safely stored in preview/testnet mode.
+        </div>
+        <p class="muted" style="font-size:12.5px;margin:0;">Note: Your separate real BNB Smart Chain tokens (<strong>QCOIN</strong>, <strong>QCN</strong> 21M, and <strong>QMEME</strong>) continue reading live on-chain BSC balances as usual.</p>
+        <button id="btnStayTestnet" type="button" class="btn btn-primary">Stay on Testnet (Launching Soon)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="v27-bsc-coins.js"></script>
+  <script src="v28-qtm-hub.js"></script>
 </body>
 </html>

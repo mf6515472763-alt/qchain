@@ -4,6 +4,322 @@
   const LS_LOCAL_STATE = "qchain_local_state_v3";
   const LS_AUTH_TOKEN = "qchain_auth_token_v1";
   const LS_AUTH_USER = "qchain_auth_user_v1";
+  const LS_ACCOUNT_VAULT = "qchain_account_vault_v1";
+
+  const LS_DEVICE_KEY = "qchain_device_key_v1";
+  const MAX_SUPPLY_QTM = 10000000000; // 10,000,000,000 QTM (10 Billion fixed cap)
+  const MINING_POOL_QTM = 4000000000; // 40% = 4,000,000,000 QTM Mining & Referral Pool
+  const HALVING_INTERVAL_MS = 90 * 24 * 3600 * 1000; // 90 days
+  const MINING_GENESIS_MS = Date.UTC(2027, 0, 1, 0, 0, 0); // 2027-01-01T00:00:00Z
+  const MIN_HALVING_REWARD_QTM = 0.15625;
+  const ENC_PREFIX = "qenc:v1:";
+
+  const KNOWN_PHISHING_ADDRS = {
+    "qcn1000000000000000000000000000000000000dead": "Known burn/blackhole address",
+    "qcn1deadbeefdeadbeefdeadbeefdeadbeefdeadbeef": "Reported phishing/scam address",
+    "qcn1111111111111111111111111111111111111111": "Known invalid sink address",
+  };
+
+  function getOrCreateDeviceKeyHex() {
+    let k = localStorage.getItem(LS_DEVICE_KEY);
+    if (!k || k.length !== 64) {
+      k = randomHex(32);
+      try { localStorage.setItem(LS_DEVICE_KEY, k); } catch {}
+    }
+    return k;
+  }
+
+  function hexToBytes(hex) {
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
+
+  function bytesToHex(bytes) {
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function sha256HexLocal(str) {
+    if (crypto && crypto.subtle) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return bytesToHex(new Uint8Array(buf));
+    }
+    return hashPasswordLocal("qchain-sha", str);
+  }
+
+  async function deriveAesKey(secretStr, saltHex) {
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey("raw", enc.encode(secretStr), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: hexToBytes(saltHex), iterations: 60000, hash: "SHA-256" },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"],
+    );
+  }
+
+  async function encryptSecretLocal(plain, secretStr) {
+    if (!plain || plain.startsWith(ENC_PREFIX)) return plain;
+    if (crypto && crypto.subtle) {
+      const saltHex = randomHex(16);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(secretStr, saltHex);
+      const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plain));
+      return ENC_PREFIX + saltHex + ":" + bytesToHex(iv) + ":" + bytesToHex(new Uint8Array(ct));
+    }
+    return plain;
+  }
+
+  async function decryptSecretLocal(cipher, secretStr) {
+    if (!cipher || !cipher.startsWith(ENC_PREFIX)) return cipher || "";
+    if (!(crypto && crypto.subtle)) return "";
+    const parts = cipher.slice(ENC_PREFIX.length).split(":");
+    if (parts.length !== 3) return "";
+    try {
+      const key = await deriveAesKey(secretStr, parts[0]);
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: hexToBytes(parts[1]) }, key, hexToBytes(parts[2]));
+      return new TextDecoder().decode(pt);
+    } catch {
+      return "";
+    }
+  }
+
+  async function persistWalletEncrypted(w) {
+    if (!w || !w.address) return;
+    const copy = {
+      address: w.address,
+      publicKeyHex: w.publicKeyHex || "",
+      cryptoSpec: w.cryptoSpec || "NIST FIPS 204 · ML-DSA-65",
+      encryptedPrivateKey: w.privateKeyHex ? await encryptSecretLocal(w.privateKeyHex, getOrCreateDeviceKeyHex()) : (w.encryptedPrivateKey || ""),
+    };
+    localStorage.setItem(LS_WALLET, JSON.stringify(copy));
+  }
+
+  async function loadWalletDecrypted() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_WALLET) || "null");
+      if (!saved || !saved.address) return null;
+      if (saved.encryptedPrivateKey) {
+        const priv = await decryptSecretLocal(saved.encryptedPrivateKey, getOrCreateDeviceKeyHex());
+        if (priv) {
+          return { address: saved.address, publicKeyHex: saved.publicKeyHex, privateKeyHex: priv, cryptoSpec: saved.cryptoSpec };
+        }
+      }
+      // Seamless migration of legacy plaintext LS_WALLET to encrypted storage
+      if (saved.privateKeyHex) {
+        await persistWalletEncrypted(saved);
+        return saved;
+      }
+    } catch {}
+    return null;
+  }
+
+  // Vault addresses for on-device signed Stake & Swap transactions
+  let cachedStakingVaultAddr = "";
+  let cachedDexVaultAddr = "";
+
+  async function fetchVaultAddresses() {
+    if (cachedStakingVaultAddr && cachedDexVaultAddr) {
+      return { stakingVaultAddress: cachedStakingVaultAddr, dexVaultAddress: cachedDexVaultAddr };
+    }
+    try {
+      const h = await apiFetch("/api/health", { timeoutMs: 12000, retries: 1 });
+      if (h.stakingVaultAddress) cachedStakingVaultAddr = h.stakingVaultAddress;
+      if (h.dexVaultAddress) cachedDexVaultAddr = h.dexVaultAddress;
+    } catch {}
+    if (!cachedStakingVaultAddr) {
+      try {
+        const sp = await apiFetch("/api/stake/pools");
+        if (sp.stakingVaultAddress) cachedStakingVaultAddr = sp.stakingVaultAddress;
+      } catch {}
+    }
+    if (!cachedDexVaultAddr) {
+      try {
+        const sw = await apiFetch("/api/swap/pools");
+        if (sw.dexVaultAddress) cachedDexVaultAddr = sw.dexVaultAddress;
+      } catch {}
+    }
+    return { stakingVaultAddress: cachedStakingVaultAddr, dexVaultAddress: cachedDexVaultAddr };
+  }
+
+  async function fetchCurrentNonce(addr) {
+    const b = await apiFetch("/api/wallet/balance?address=" + encodeURIComponent(addr));
+    return Number(b.nonce || 0);
+  }
+
+  function migrateLegacyLocalAddressState(oldAddr, newAddr) {
+    if (!oldAddr || !newAddr || oldAddr === newAddr) return;
+    const s = loadLocalState();
+    if (s.balances && s.balances[oldAddr] != null) {
+      s.balances[newAddr] = Number(((s.balances[newAddr] || 0) + Number(s.balances[oldAddr] || 0)).toFixed(6));
+      delete s.balances[oldAddr];
+    }
+    if (s.mining && s.mining[oldAddr]) {
+      s.mining[newAddr] = s.mining[oldAddr];
+      delete s.mining[oldAddr];
+    }
+    if (s.referrals && s.referrals[oldAddr]) {
+      s.referrals[newAddr] = s.referrals[oldAddr];
+      delete s.referrals[oldAddr];
+    }
+    if (s.refOwners) {
+      for (const code of Object.keys(s.refOwners)) {
+        if (s.refOwners[code] === oldAddr) s.refOwners[code] = newAddr;
+      }
+      s.refOwners[localRefCode(newAddr)] = newAddr;
+    }
+    if (s.shopPurchases && s.shopPurchases[oldAddr]) {
+      s.shopPurchases[newAddr] = (s.shopPurchases[newAddr] || []).concat(s.shopPurchases[oldAddr]);
+      delete s.shopPurchases[oldAddr];
+    }
+    if (s.stakes && s.stakes[oldAddr]) {
+      s.stakes[newAddr] = (s.stakes[newAddr] || []).concat(s.stakes[oldAddr].map((p) => ({ ...p, address: newAddr })));
+      delete s.stakes[oldAddr];
+    }
+    if (s.swapBalances && s.swapBalances[oldAddr]) {
+      s.swapBalances[newAddr] = s.swapBalances[oldAddr];
+      delete s.swapBalances[oldAddr];
+    }
+    if (s.swapHistory && s.swapHistory[oldAddr]) {
+      s.swapHistory[newAddr] = (s.swapHistory[newAddr] || []).concat(s.swapHistory[oldAddr]);
+      delete s.swapHistory[oldAddr];
+    }
+    if (Array.isArray(s.txs)) {
+      s.txs = s.txs.map((t) => ({
+        ...t,
+        from: t.from === oldAddr ? newAddr : t.from,
+        to: t.to === oldAddr ? newAddr : t.to,
+      }));
+    }
+    saveLocalState(s);
+  }
+
+  async function ensureRealMLDSA65Wallet(w) {
+    if (w && w.privateKeyHex && window.QChainSigner && window.QChainSigner.isRealMLDSA65PrivateKey(w.privateKeyHex)) {
+      const derived = await window.QChainSigner.importPrivateKey(w.privateKeyHex);
+      if (w.address && w.address !== derived.address) {
+        migrateLegacyLocalAddressState(w.address, derived.address);
+      }
+      return { wallet: derived, migratedFrom: null };
+    }
+    const oldAddr = w && w.address ? w.address : null;
+    const fresh = await window.QChainSigner.generateKeyPair();
+    if (oldAddr) {
+      migrateLegacyLocalAddressState(oldAddr, fresh.address);
+    }
+    return { wallet: fresh, migratedFrom: oldAddr };
+  }
+
+  function requestOnlineSyncConsent(vaultEntry) {
+    return new Promise((resolve) => {
+      const modal = $("onlineSyncConsentModal");
+      if (!modal) return resolve(false);
+      const fieldsEl = $("onlineSyncFields");
+      if (fieldsEl && vaultEntry) {
+        fieldsEl.textContent = `Full name (${vaultEntry.fullName || "QChain User"}), email (${vaultEntry.email || ""}), phone (${vaultEntry.phone || ""}), country (${vaultEntry.country || "Global"}), DOB, and your public wallet address.`;
+      }
+      modal.classList.remove("hidden");
+      const btnYes = $("btnConfirmOnlineSync");
+      const btnNo = $("btnDeclineOnlineSync");
+      const cleanup = (ans) => {
+        modal.classList.add("hidden");
+        btnYes.removeEventListener("click", onYes);
+        btnNo.removeEventListener("click", onNo);
+        resolve(ans);
+      };
+      const onYes = () => cleanup(true);
+      const onNo = () => cleanup(false);
+      btnYes.addEventListener("click", onYes);
+      btnNo.addEventListener("click", onNo);
+    });
+  }
+
+  function computeLocalHalvingInfo(nowMs, poolRemQtm) {
+    let timeEra = 1;
+    if (nowMs > MINING_GENESIS_MS) {
+      timeEra = 1 + Math.floor((nowMs - MINING_GENESIS_MS) / HALVING_INTERVAL_MS);
+    }
+    let supplyEra = 1;
+    const used = Math.max(0, MINING_POOL_QTM - poolRemQtm);
+    const usedFrac = used / MINING_POOL_QTM;
+    if (usedFrac >= 0.9375) supplyEra = 5;
+    else if (usedFrac >= 0.875) supplyEra = 4;
+    else if (usedFrac >= 0.75) supplyEra = 3;
+    else if (usedFrac >= 0.50) supplyEra = 2;
+
+    const era = Math.min(10, Math.max(timeEra, supplyEra));
+    let base = 0;
+    if (poolRemQtm > 0) {
+      base = Math.max(MIN_HALVING_REWARD_QTM, 10 / Math.pow(2, era - 1));
+      if (base > poolRemQtm) base = poolRemQtm;
+    }
+    const nextHalvingAt = MINING_GENESIS_MS + timeEra * HALVING_INTERVAL_MS;
+    const nextHalvingInSec = Math.max(0, Math.ceil((nextHalvingAt - nowMs) / 1000));
+    const nextHalvingRateQtm = poolRemQtm <= 0 ? 0 : Math.max(MIN_HALVING_REWARD_QTM, 10 / Math.pow(2, era));
+    return { era, baseRewardQtm: Number(base.toFixed(6)), nextHalvingAt, nextHalvingInSec, nextHalvingRateQtm: Number(nextHalvingRateQtm.toFixed(6)) };
+  }
+
+  function getLocalShopEffects(s, addr, nowMs) {
+    const list = (s.shopPurchases && s.shopPurchases[addr]) || [];
+    let boostPct = 0;
+    let hasStreakShield = false;
+    let hasPioneerBadge = false;
+    const active = [];
+    for (const p of list) {
+      const isAct = Boolean(p.permanent || (p.expiresAt && p.expiresAt > nowMs));
+      if (!isAct) continue;
+      active.push({ ...p, active: true });
+      if (p.boostPct > 0) boostPct += p.boostPct;
+      if (p.itemId === "streak-shield-7d") hasStreakShield = true;
+      if (p.itemId === "pioneer-badge") hasPioneerBadge = true;
+    }
+    if (boostPct > 300) boostPct = 300;
+    return { boostPct, multiplier: Number((1 + boostPct / 100).toFixed(2)), hasStreakShield, hasPioneerBadge, active };
+  }
+
+  function assessTxRiskLocal(from, to, amountQtm) {
+    const f = (from || "").trim().toLowerCase();
+    const t = (to || "").trim().toLowerCase();
+    const reasons = [];
+    let score = 0;
+    if (!/^qcn1[0-9a-f]{40}$/.test(t)) {
+      return { from: f, to: t, amountQtm, riskLevel: "blocked", score: 100, blocked: true, reasons: ["Invalid qcn1 destination address format"] };
+    }
+    if (KNOWN_PHISHING_ADDRS[t]) {
+      return { from: f, to: t, amountQtm, riskLevel: "blocked", score: 100, blocked: true, reasons: ["Blocked destination: " + KNOWN_PHISHING_ADDRS[t]] };
+    }
+    if (f && f === t) { score += 25; reasons.push("Self-transfer detected"); }
+    const s = loadLocalState();
+    const bal = s.balances[f] || (account && account.balanceQcn) || 0;
+    if (bal > 0 && amountQtm >= bal * 0.8) {
+      score += 35;
+      reasons.push("High-value transfer: >=80% of your QTM balance");
+    }
+    const cutoff = Date.now() - 60000;
+    let recentOut = 0;
+    const seen = new Set();
+    for (const tx of (s.txs || [])) {
+      if ((tx.from || "").toLowerCase() === f) {
+        if (tx.timestamp >= cutoff) recentOut++;
+        const rcpt = (tx.to || "").toLowerCase();
+        if (!seen.has(rcpt)) {
+          seen.add(rcpt);
+          if (rcpt !== t && /^qcn1[0-9a-f]{40}$/.test(rcpt)) {
+            const ha = t.slice(4), hb = rcpt.slice(4);
+            if (ha.slice(0, 4) === hb.slice(0, 4) && ha.slice(-4) === hb.slice(-4)) {
+              score += 60;
+              reasons.push("Possible address-poisoning lookalike of recent recipient " + shortAddr(rcpt));
+            }
+          }
+        }
+      }
+    }
+    if (recentOut >= 3) { score += 35; reasons.push("Rapid outgoing burst (" + recentOut + " transfers in 60s)"); }
+    const riskLevel = score >= 80 ? "high" : score >= 35 ? "medium" : "low";
+    return { from: f, to: t, amountQtm, riskLevel, score, blocked: false, reasons };
+  }
+
   let authToken = localStorage.getItem(LS_AUTH_TOKEN) || "";
   let authUser = null;
   let kycStatus = { status: "unverified" };
@@ -19,7 +335,7 @@
   let stakeSummary = { totalStakedQcn: 0, totalPendingQcn: 0, totalClaimedQcn: 0, positions: [] };
   let stakeSummaryLoadedAt = Date.now();
   let selectedPoolId = "flexible-7d";
-  let swapBalances = { QCN: 0, USDT: 0, BTC: 0, SOL: 0 };
+  let swapBalances = { QTM: 0, USDT: 0, BTC: 0, SOL: 0 };
   let localMode = false;
   let countdownTimer = null;
 
@@ -31,20 +347,27 @@
 
   const $ = (id) => document.getElementById(id);
 
-  function getConfiguredNodeUrl() {
-    const saved = (localStorage.getItem(LS_NODE_URL) || "").trim().replace(/\/+$/, "");
-    if (saved) return saved;
-    return "";
-  }
+  // Default live QChain L1 node (Render). Used out of the box on mobile APK unless the user saves a custom URL.
+  const DEFAULT_MOBILE_NODE_URL = "https://qchain-node.onrender.com";
 
   function isNativeApp() {
     return Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   }
 
+  function defaultNodeUrl() {
+    return isNativeApp() ? DEFAULT_MOBILE_NODE_URL : "";
+  }
+
+  function getConfiguredNodeUrl() {
+    const saved = (localStorage.getItem(LS_NODE_URL) || "").trim().replace(/\/+$/, "");
+    if (saved) return saved;
+    return defaultNodeUrl();
+  }
+
   function apiBase() {
     const cfg = getConfiguredNodeUrl();
     if (cfg) return cfg;
-    if (isNativeApp()) return null;
+    if (isNativeApp()) return DEFAULT_MOBILE_NODE_URL;
     return "";
   }
 
@@ -55,13 +378,76 @@
     if (authToken && !headers.Authorization) {
       headers.Authorization = "Bearer " + authToken;
     }
-    const res = await fetch(base + path, {
-      ...opts,
-      headers,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
-    return data;
+    const timeoutMs = opts.timeoutMs || 22000;
+    const maxRetries = opts.retries ?? (opts.method && opts.method !== "GET" ? 1 : 2);
+    let lastErr = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(base + path, {
+          ...opts,
+          headers,
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        // Any valid HTTP response from the QChain node proves it is reachable!
+        if (res.status < 502) {
+          setConnBadge("live", "Live L1 Node");
+        }
+        if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxRetries) {
+          setConnBadge("connecting", "Waking Node...");
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+          continue;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || "Request failed (" + res.status + ")");
+          err.status = res.status;
+          err.code = data.code || "";
+          err.isHttpError = true;
+          throw err;
+        }
+        return data;
+      } catch (e) {
+        clearTimeout(timer);
+        if (e && e.isHttpError) throw e;
+        lastErr = e;
+        if (attempt < maxRetries) {
+          setConnBadge("connecting", "Waking Node...");
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+          continue;
+        }
+      }
+    }
+    const netErr = new Error(lastErr && lastErr.name === "AbortError" ? "Node request timed out" : (lastErr && lastErr.message) || "Network unreachable");
+    netErr.isNetworkError = true;
+    throw netErr;
+  }
+
+  async function checkNodeHealth({ silent = false, maxAttempts = 3 } = {}) {
+    const base = apiBase();
+    if (base === null) {
+      setConnBadge("local", "Local Mode");
+      return false;
+    }
+    if (!silent) setConnBadge("connecting", "Waking Node...");
+    for (let i = 0; i < maxAttempts; i++) {
+      try {
+        const h = await apiFetch("/api/health", { timeoutMs: 15000, retries: 0 });
+        if (h && h.ok) {
+          setConnBadge("live", "Live L1 Node");
+          return true;
+        }
+      } catch {
+        if (i < maxAttempts - 1) {
+          if (!silent) setConnBadge("connecting", "Waking Node...");
+          await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+        }
+      }
+    }
+    setConnBadge("local", "Local Mode");
+    return false;
   }
 
   // ==================== OFFLINE LOCAL NODE FALLBACK (Android APK without remote node) ====================
@@ -78,14 +464,14 @@
       h ^= str.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    return "QCN-" + ((h >>> 0).toString(16).toUpperCase().padStart(6, "0")).slice(0, 6);
+    return "QTM-" + ((h >>> 0).toString(16).toUpperCase().padStart(6, "0")).slice(0, 6);
   }
 
   function defaultLocalPools() {
     return [
-      { id: "QCN-USDT", pair: "QCN / USDT", tokenA: "QCN", tokenB: "USDT", reserveA: 1000000, reserveB: 250000, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
-      { id: "QCN-BTC", pair: "QCN / BTC", tokenA: "QCN", tokenB: "BTC", reserveA: 1000000, reserveB: 2.5, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
-      { id: "QCN-SOL", pair: "QCN / SOL", tokenA: "QCN", tokenB: "SOL", reserveA: 1000000, reserveB: 1250, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
+      { id: "QTM-USDT", pair: "QCN / USDT", tokenA: "QCN", tokenB: "USDT", reserveA: 1000000, reserveB: 250000, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
+      { id: "QTM-BTC", pair: "QCN / BTC", tokenA: "QCN", tokenB: "BTC", reserveA: 1000000, reserveB: 2.5, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
+      { id: "QTM-SOL", pair: "QCN / SOL", tokenA: "QCN", tokenB: "SOL", reserveA: 1000000, reserveB: 1250, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
     ];
   }
 
@@ -99,6 +485,14 @@
         s.swapPools = s.swapPools || defaultLocalPools();
         s.tokenBalances = s.tokenBalances || {};
         s.swapHistory = s.swapHistory || [];
+        s.shopPurchases = s.shopPurchases || {};
+        s.refCodeToAddr = s.refCodeToAddr || {};
+        s.coinSymbol = "QTM";
+        s.maxSupplyQtm = MAX_SUPPLY_QTM;
+        if (typeof s.poolDistributedQtm !== "number") {
+          const mined = Object.values(s.miners || {}).reduce((a, m) => a + (Number(m.totalMinedQcn) || 0), 0);
+          s.poolDistributedQtm = Math.min(MINING_POOL_QTM, mined);
+        }
         return s;
       }
     } catch {}
@@ -115,6 +509,11 @@
       swapPools: defaultLocalPools(),
       tokenBalances: {},
       swapHistory: [],
+      shopPurchases: {},
+      refCodeToAddr: {},
+      coinSymbol: "QTM",
+      maxSupplyQtm: MAX_SUPPLY_QTM,
+      poolDistributedQtm: 0,
       blocks: [
         { height: 0, hash: randomHex(32), txCount: 0, finalityMs: 0.8, timestamp: Date.now(), proposer: "QChain-Local-Val" }
       ],
@@ -124,13 +523,8 @@
     localStorage.setItem(LS_LOCAL_STATE, JSON.stringify(s));
   }
 
-  function localCreateWallet() {
-    return {
-      address: "qcn1" + randomHex(20),
-      publicKeyHex: randomHex(64),
-      privateKeyHex: randomHex(96),
-      cryptoSpec: "NIST FIPS 204 · ML-DSA-65 (Local)",
-    };
+  async function localCreateWallet() {
+    return await window.QChainSigner.generateKeyPair();
   }
 
   function localGetReferralStats(addr) {
@@ -153,17 +547,31 @@
 
   function localApplyReferral(addr, rawCode) {
     const code = (rawCode || "").trim().toUpperCase();
-    if (!/^QCN-[0-9A-Z]{4,8}$/.test(code)) throw new Error("Enter a valid QCN-XXXXXX referral code");
-    if (code === localRefCode(addr)) throw new Error("Cannot apply your own referral code");
+    if (!/^(QTM|QCN)-[0-9A-Z]{4,8}$/.test(code)) throw new Error("Enter a valid QTM-XXXXXX referral code");
+    const myCode = localRefCode(addr);
+    const myLegacy = "QTM-" + myCode.slice(4);
+    if (code === myCode || code === myLegacy) throw new Error("Cannot apply your own referral code");
     const s = loadLocalState();
+    s.refCodeToAddr[myCode] = addr;
+    s.refCodeToAddr[myLegacy] = addr;
     if (s.referredBy[addr]) throw new Error("Referral code already applied for this wallet");
+    const poolRem = Math.max(0, MINING_POOL_QTM - (s.poolDistributedQtm || 0));
+    if (poolRem < 15) throw new Error("QTM 10B rewards pool exhausted");
+    const referrerAddr = s.refCodeToAddr[code] || "";
     s.referredBy[addr] = code;
     s.balances[addr] = Number(((s.balances[addr] || 0) + 5).toFixed(6));
-    s.height += 1; s.totalTxs += 1;
+    s.poolDistributedQtm = Math.min(MINING_POOL_QTM, (s.poolDistributedQtm || 0) + 5);
     const now = Date.now();
+    if (referrerAddr && referrerAddr !== addr) {
+      s.balances[referrerAddr] = Number(((s.balances[referrerAddr] || 0) + 10).toFixed(6));
+      s.poolDistributedQtm = Math.min(MINING_POOL_QTM, (s.poolDistributedQtm || 0) + 10);
+      s.referrals[referrerAddr] = s.referrals[referrerAddr] || [];
+      s.referrals[referrerAddr].push({ address: addr, code: myCode, joinedAt: now, bonusQcn: 10 });
+    }
+    s.height += 1; s.totalTxs += 1;
     const tx = {
       hash: randomHex(32), from: "qcn1000000000000000000000000000000000000mine", to: addr,
-      amountQcn: 5, feeQcn: 0.001, type: "referral_bonus", memo: "Referral Welcome Bonus (" + code + ")",
+      amountQcn: 5, feeQcn: 0.001, type: "referral_bonus", memo: "QTM Referral Welcome Bonus (" + code + ")",
       timestamp: now, blockHeight: s.height, status: "finalized",
     };
     s.txs.unshift(tx);
@@ -177,30 +585,39 @@
     const rec = s.miners[addr];
     const ref = localGetReferralStats(addr);
     const now = Date.now();
-    const totalMinedAll = Object.values(s.miners).reduce((a, m) => a + m.totalMinedQcn, 0);
+    const shop = getLocalShopEffects(s, addr, now);
+    const poolRem = Math.max(0, MINING_POOL_QTM - (s.poolDistributedQtm || 0));
+    const hi = computeLocalHalvingInfo(now, poolRem);
     if (!rec) {
-      const mult = Number((1.0 * ref.boostMultiplier).toFixed(2));
+      const mult = Number((1.0 * ref.boostMultiplier * shop.multiplier).toFixed(2));
+      const rew = Math.min(poolRem, Number((hi.baseRewardQtm * mult).toFixed(4)));
       return {
-        address: addr, canClaim: true, secondsRemaining: 0, streak: 0, nextStreak: 1,
-        baseRewardQcn: 10, streakMultiplier: 1.0, referralTeamCount: ref.teamCount,
+        address: addr, coinSymbol: "QTM", canClaim: poolRem > 0, secondsRemaining: 0, streak: 0, nextStreak: 1,
+        baseRewardQcn: hi.baseRewardQtm, streakMultiplier: 1.0, referralTeamCount: ref.teamCount,
         referralBoostPct: ref.boostPercent, referralMultiplier: ref.boostMultiplier,
-        multiplier: mult, nextRewardQcn: Number((10 * mult).toFixed(2)), totalMinedQcn: 0,
-        claimsCount: 0, lastClaimAt: 0, nextClaimAt: 0, miningPoolRemainingQcn: 400000000 - totalMinedAll,
+        shopBoostPct: shop.boostPct, shopMultiplier: shop.multiplier, hasStreakShield: shop.hasStreakShield, activeBoosts: shop.active,
+        multiplier: mult, nextRewardQcn: rew, totalMinedQcn: 0,
+        claimsCount: 0, lastClaimAt: 0, nextClaimAt: 0, miningPoolRemainingQcn: poolRem,
+        halvingEra: hi.era, nextHalvingAt: hi.nextHalvingAt, nextHalvingInSec: hi.nextHalvingInSec, nextHalvingRateQtm: hi.nextHalvingRateQtm,
       };
     }
-    const canClaim = now >= rec.nextClaimAt;
-    const secs = canClaim ? 0 : Math.ceil((rec.nextClaimAt - now) / 1000);
-    const nextStreak = (now - rec.lastClaimAt <= 48 * 3600 * 1000) ? rec.streak + 1 : 1;
+    const canClaim = now >= rec.nextClaimAt && poolRem > 0;
+    const secs = now >= rec.nextClaimAt ? 0 : Math.ceil((rec.nextClaimAt - now) / 1000);
+    const graceMs = (shop.hasStreakShield ? 72 : 48) * 3600 * 1000;
+    const nextStreak = (now - rec.lastClaimAt <= graceMs) ? rec.streak + 1 : 1;
     const streakMult = Math.round((1 + 0.1 * Math.min(nextStreak - 1, 10)) * 10) / 10;
-    const mult = Number((streakMult * ref.boostMultiplier).toFixed(2));
+    const mult = Number((streakMult * ref.boostMultiplier * shop.multiplier).toFixed(2));
+    const rew = Math.min(poolRem, Number((hi.baseRewardQtm * mult).toFixed(4)));
     return {
-      address: addr, canClaim, secondsRemaining: secs, streak: rec.streak, nextStreak,
-      baseRewardQcn: 10, streakMultiplier: streakMult, referralTeamCount: ref.teamCount,
+      address: addr, coinSymbol: "QTM", canClaim, secondsRemaining: secs, streak: rec.streak, nextStreak,
+      baseRewardQcn: hi.baseRewardQtm, streakMultiplier: streakMult, referralTeamCount: ref.teamCount,
       referralBoostPct: ref.boostPercent, referralMultiplier: ref.boostMultiplier,
-      multiplier: mult, nextRewardQcn: Number((10 * mult).toFixed(2)),
+      shopBoostPct: shop.boostPct, shopMultiplier: shop.multiplier, hasStreakShield: shop.hasStreakShield, activeBoosts: shop.active,
+      multiplier: mult, nextRewardQcn: rew,
       totalMinedQcn: rec.totalMinedQcn, claimsCount: rec.claimsCount,
       lastClaimAt: rec.lastClaimAt, nextClaimAt: rec.nextClaimAt,
-      miningPoolRemainingQcn: 400000000 - totalMinedAll,
+      miningPoolRemainingQcn: poolRem,
+      halvingEra: hi.era, nextHalvingAt: hi.nextHalvingAt, nextHalvingInSec: hi.nextHalvingInSec, nextHalvingRateQtm: hi.nextHalvingRateQtm,
     };
   }
 
@@ -209,8 +626,11 @@
     if (!st.canClaim) throw new Error("Daily mining already claimed; wait for 24h countdown.");
     const s = loadLocalState();
     const now = Date.now();
-    const reward = st.nextRewardQcn;
+    const poolRem = Math.max(0, MINING_POOL_QTM - (s.poolDistributedQtm || 0));
+    const reward = Math.min(poolRem, st.nextRewardQcn);
+    if (reward <= 0) throw new Error("QTM 10B supply mining pool exhausted");
     s.balances[addr] = Number(((s.balances[addr] || 0) + reward).toFixed(6));
+    s.poolDistributedQtm = Math.min(MINING_POOL_QTM, Number(((s.poolDistributedQtm || 0) + reward).toFixed(6)));
     s.height += 1; s.totalTxs += 1;
     const tx = {
       hash: randomHex(32), from: "qcn1000000000000000000000000000000000000mine", to: addr,
@@ -250,7 +670,7 @@
     if (!/^qcn1[0-9a-f]{40}$/i.test(toAddr)) throw new Error("Invalid recipient qcn1 address");
     const s = loadLocalState();
     const bal = s.balances[fromAddr] || 0;
-    if (amount <= 0 || bal < amount + 0.001) throw new Error("Insufficient QCN balance (need amount + 0.001 QCN fee)");
+    if (amount <= 0 || bal < amount + 0.001) throw new Error("Insufficient QTM balance (need amount + 0.001 QTM fee)");
     const now = Date.now();
     s.balances[fromAddr] = Number((bal - amount - 0.001).toFixed(6));
     s.balances[toAddr] = Number(((s.balances[toAddr] || 0) + amount).toFixed(6));
@@ -287,10 +707,10 @@
   function localStakeCreate(addr, poolId, amountQcn) {
     const pool = POOL_META[poolId];
     if (!pool) throw new Error("Unknown stake pool");
-    if (amountQcn < pool.minStakeQcn) throw new Error(`Minimum stake for ${pool.name} is ${pool.minStakeQcn} QCN`);
+    if (amountQcn < pool.minStakeQcn) throw new Error(`Minimum stake for ${pool.name} is ${pool.minStakeQcn} QTM`);
     const s = loadLocalState();
     const bal = s.balances[addr] || 0;
-    if (bal < amountQcn + 0.001) throw new Error("Insufficient QCN balance");
+    if (bal < amountQcn + 0.001) throw new Error("Insufficient QTM balance");
     const now = Date.now();
     s.balances[addr] = Number((bal - amountQcn - 0.001).toFixed(6));
     s.height += 1; s.totalTxs += 1;
@@ -392,7 +812,7 @@
     const s = loadLocalState();
     s.tokenBalances[addr] = s.tokenBalances[addr] || { USDT: 0, BTC: 0, SOL: 0 };
     if (fromToken === "QCN") {
-      if ((s.balances[addr] || 0) < amountIn + 0.001) throw new Error("Insufficient QCN balance");
+      if ((s.balances[addr] || 0) < amountIn + 0.001) throw new Error("Insufficient QTM balance");
       s.balances[addr] = Number(((s.balances[addr] || 0) - amountIn - 0.001).toFixed(6));
       s.tokenBalances[addr][toToken] = (s.tokenBalances[addr][toToken] || 0) + q.amountOut;
       const p = s.swapPools.find((x) => x.tokenB === toToken);
@@ -417,12 +837,19 @@
   }
 
   // ==================== UI HELPERS ====================
-  function setConnBadge(isLocal, label) {
+  function setConnBadge(modeOrIsLocal, label) {
+    let mode = modeOrIsLocal;
+    if (typeof modeOrIsLocal === "boolean") mode = modeOrIsLocal ? "local" : "live";
+    const isLocal = mode === "local";
     localMode = isLocal;
+    const pillClass = mode === "connecting" ? "pill pill-connecting" : isLocal ? "pill pill-local" : "pill pill-live";
     const pill = $("connPill");
-    pill.className = "pill " + (isLocal ? "pill-local" : "pill-live");
-    $("connText").textContent = label;
-    $("localModeBanner").classList.toggle("hidden", !isLocal);
+    if (pill) pill.className = pillClass;
+    if ($("connText")) $("connText").textContent = label;
+    const authPill = $("authConnPill");
+    if (authPill) authPill.className = pillClass;
+    if ($("authConnText")) $("authConnText").textContent = label;
+    if ($("localModeBanner")) $("localModeBanner").classList.toggle("hidden", !isLocal);
   }
 
   function shortAddr(a) {
@@ -456,27 +883,18 @@
 
   // ==================== WALLET MANAGEMENT ====================
   async function ensureWallet() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(LS_WALLET) || "null");
-      if (saved && saved.address && saved.privateKeyHex) {
-        wallet = saved;
-        renderWalletIdentity();
-        return;
-      }
-    } catch {}
+    const saved = await loadWalletDecrypted();
+    if (saved && saved.address && saved.privateKeyHex) {
+      wallet = saved;
+      renderWalletIdentity();
+      return;
+    }
     await createNewWallet();
   }
 
   async function createNewWallet() {
-    try {
-      const w = await apiFetch("/api/wallet/create", { method: "POST" });
-      wallet = w;
-      setConnBadge(false, "Live L1 Node");
-    } catch {
-      wallet = localCreateWallet();
-      setConnBadge(true, "Local Mode");
-    }
-    localStorage.setItem(LS_WALLET, JSON.stringify(wallet));
+    wallet = await window.QChainSigner.generateKeyPair();
+    await persistWalletEncrypted(wallet);
     renderWalletIdentity();
     await refreshAll();
   }
@@ -505,7 +923,7 @@
       account = { balanceQcn: bal, nonce: s.nonces[wallet.address] || 0, txCount: txs.length };
       renderWalletStats(account, txs);
     }
-    $("stakeSpendableBal").textContent = fmtNum(account.balanceQcn, 4) + " QCN";
+    $("stakeSpendableBal").textContent = fmtNum(account.balanceQcn, 4) + " QTM";
   }
 
   function renderWalletStats(acct, txs) {
@@ -532,7 +950,7 @@
           <div class="list-sub">Block #${tx.blockHeight} · ${shortAddr(tx.hash)}</div>
         </div>
         <div class="list-right">
-          <div class="${isIn ? "amt-in" : "amt-out"}">${isIn ? "+" : "-"}${fmtNum(tx.amountQcn, 4)} QCN</div>
+          <div class="${isIn ? "amt-in" : "amt-out"}">${isIn ? "+" : "-"}${fmtNum(tx.amountQcn, 4)} QTM</div>
           <div class="list-sub">${new Date(tx.timestamp).toLocaleTimeString()}</div>
         </div>
       </div>`;
@@ -544,7 +962,7 @@
     try {
       const [st, lb, ref] = await Promise.all([
         apiFetch("/api/mine/status?address=" + encodeURIComponent(wallet.address)),
-        apiFetch("/api/mine/leaderboard?limit=15"),
+        apiFetch("/api/mine/leaderboard?limit=15&address=" + encodeURIComponent(wallet.address)),
         apiFetch("/api/referral/stats?address=" + encodeURIComponent(wallet.address)),
       ]);
       miningStatus = st;
@@ -560,42 +978,78 @@
       renderMining(st);
       renderReferrals(ref);
       const s = loadLocalState();
-      const miners = Object.values(s.miners).sort((a, b) => b.totalMinedQcn - a.totalMinedQcn);
+      const nowMs = Date.now();
+      const miners = Object.values(s.miners).map((m) => ({
+        ...m,
+        pioneerBadge: getLocalShopEffects(s, m.address, nowMs).hasPioneerBadge,
+      })).sort((a, b) => b.totalMinedQcn - a.totalMinedQcn);
       const totalMinedQcn = miners.reduce((a, m) => a + m.totalMinedQcn, 0);
+      const yourIdx = miners.findIndex((m) => m.address === wallet.address);
       renderLeaderboard({
+        coinSymbol: "QTM",
         totalMiners: miners.length, activeToday: miners.length, totalMinedQcn,
-        miningPoolTotalQcn: 400000000, miningPoolRemainingQcn: 400000000 - totalMinedQcn, miners,
+        miningPoolTotalQcn: MINING_POOL_QTM, miningPoolRemainingQcn: Math.max(0, MINING_POOL_QTM - (s.poolDistributedQtm || totalMinedQcn)),
+        yourRank: yourIdx >= 0 ? yourIdx + 1 : 0,
+        yourMinedQtm: yourIdx >= 0 ? miners[yourIdx].totalMinedQcn : 0,
+        miners,
       });
     }
   }
 
   function renderReferrals(ref) {
     if (!ref) return;
-    $("refMyCode").textContent = ref.code || "QCN-......";
+    $("refMyCode").textContent = ref.code || "QTM-......";
     $("refTeamCount").textContent = String(ref.teamCount || 0);
     $("refBoostPct").textContent = `+${Math.round(ref.boostPercent || 0)}%`;
     $("refBoostBadge").textContent = `🚀 Team Boost: +${Math.round(ref.boostPercent || 0)}% (${Number(ref.boostMultiplier || 1).toFixed(2)}x)`;
     if (ref.referredByCode) {
-      $("refAppliedNote").textContent = `✓ Linked to referrer code ${ref.referredByCode} (+5 QCN welcome bonus received)`;
+      $("refAppliedNote").textContent = `✓ Linked to referrer code ${ref.referredByCode} (+5 QTM welcome bonus received)`;
       $("refCodeInput").disabled = true;
       $("btnApplyRef").disabled = true;
     } else {
-      $("refAppliedNote").textContent = "Have a friend's code? Apply it once to unlock +5 QCN instantly.";
+      $("refAppliedNote").textContent = "Have a friend's code? Apply it once for +5 QTM (and +10 QTM for your friend).";
       $("refCodeInput").disabled = false;
       $("btnApplyRef").disabled = false;
+    }
+    const fBox = $("refFriendsList");
+    if (fBox) {
+      const friends = ref.friends || [];
+      if (!friends.length) {
+        fBox.innerHTML = '<div class="empty-state">No invited friends yet. Share your QTM referral code above!</div>';
+      } else {
+        fBox.innerHTML = friends.map((f) => `
+          <div class="list-item">
+            <div class="list-left">
+              <div class="list-title"><code>${shortAddr(f.address)}</code> <span class="tag">${escapeHtml(f.code || "")}</span></div>
+              <div class="list-sub">Joined ${f.joinedAt ? new Date(f.joinedAt).toLocaleDateString() : "recently"}</div>
+            </div>
+            <div class="list-right"><div class="amt-in">+${fmtNum(f.bonusQcn || 10, 0)} QTM</div></div>
+          </div>
+        `).join("");
+      }
     }
   }
 
   function renderMining(st) {
     const boostStr = st.referralBoostPct > 0 ? ` · +${Math.round(st.referralBoostPct)}% Team` : "";
-    $("mineStreakBadge").textContent = `🔥 Day ${st.streak} Streak · ${Number(st.multiplier).toFixed(2)}x${boostStr}`;
-    $("mineRateVal").textContent = `${fmtNum(st.nextRewardQcn, 2)} QCN/day`;
-    $("mineTotalVal").textContent = `${fmtNum(st.totalMinedQcn, 2)} QCN`;
+    const shopStr = st.shopBoostPct > 0 ? ` · +${Math.round(st.shopBoostPct)}% Shop` : "";
+    $("mineStreakBadge").textContent = `🔥 Day ${st.streak} Streak · ${Number(st.multiplier).toFixed(2)}x${boostStr}${shopStr}`;
+    $("mineRateVal").textContent = `${fmtNum(st.nextRewardQcn, 2)} QTM/day`;
+    $("mineTotalVal").textContent = `${fmtNum(st.totalMinedQcn, 2)} QTM`;
     $("mineClaimsVal").textContent = String(st.claimsCount || 0);
-    $("mineNextReward").textContent = `+${fmtNum(st.nextRewardQcn, 2)} QCN`;
-    const poolRem = st.miningPoolRemainingQcn ?? 400000000;
-    $("minePoolRem").textContent = `${fmtNum(poolRem, 0)} QCN left`;
-    $("minePoolFill").style.width = Math.max(1, (poolRem / 400000000) * 100).toFixed(2) + "%";
+    $("mineNextReward").textContent = `+${fmtNum(st.nextRewardQcn, 2)} QTM`;
+    if ($("mineShopBoostVal")) {
+      $("mineShopBoostVal").textContent = `+${Math.round(st.shopBoostPct || 0)}% (${Number(st.shopMultiplier || 1).toFixed(2)}x)`;
+    }
+    if ($("mineHalvingEra")) {
+      $("mineHalvingEra").textContent = `Era ${st.halvingEra || 1} · ${fmtNum(st.baseRewardQcn ?? 10, 2)} QTM/day base`;
+    }
+    if ($("mineNextHalvingRate")) {
+      $("mineNextHalvingRate").textContent = `${fmtNum(st.nextHalvingRateQtm ?? 5, 2)} QTM/day (-50%)`;
+    }
+    const poolRem = st.miningPoolRemainingQcn ?? MINING_POOL_QTM;
+    $("minePoolRem").textContent = `${fmtNum(poolRem, 0)} QTM left`;
+    $("minePoolFill").style.width = Math.max(1, (poolRem / MINING_POOL_QTM) * 100).toFixed(2) + "%";
     updateMiningCountdownUI();
   }
 
@@ -613,7 +1067,7 @@
       $("mineCountdown").textContent = "CLAIM NOW";
       $("mineRingProgress").style.strokeDashoffset = "0";
       btn.disabled = false;
-      btn.textContent = `⛏ Claim +${fmtNum(miningStatus.nextRewardQcn, 2)} QCN Daily Reward`;
+      btn.textContent = `⛏ Claim +${fmtNum(miningStatus.nextRewardQcn, 2)} QTM Daily Reward`;
     } else {
       $("mineRingLabel").textContent = "NEXT CLAIM IN";
       $("mineCountdown").textContent = fmtHMS(secs);
@@ -627,21 +1081,29 @@
   function renderLeaderboard(lb) {
     $("lbTotalMiners").textContent = String(lb.totalMiners || 0);
     $("lbActiveToday").textContent = String(lb.activeToday || 0);
-    $("lbTotalMined").textContent = `${fmtNum(lb.totalMinedQcn, 1)} QCN`;
+    $("lbTotalMined").textContent = `${fmtNum(lb.totalMinedQcn, 1)} QTM`;
+    const rankEl = $("lbYourRank");
+    if (rankEl) {
+      if (lb.yourRank && lb.yourRank > 0) {
+        rankEl.innerHTML = `Your Rank: <strong>#${lb.yourRank} of ${lb.totalMiners}</strong> · ${fmtNum(lb.yourMinedQtm || 0, 2)} QTM mined`;
+      } else {
+        rankEl.innerHTML = 'Your Rank: <strong>Unranked</strong> · Claim QTM to join the leaderboard';
+      }
+    }
     const box = $("leaderboardList");
     const miners = lb.miners || [];
     if (!miners.length) {
-      box.innerHTML = '<div class="empty-state">Be the first miner today — tap Claim QCN!</div>';
+      box.innerHTML = '<div class="empty-state">Be the first miner today — tap Claim QTM!</div>';
       return;
     }
     box.innerHTML = miners.map((m, idx) => `
       <div class="list-item">
         <div class="list-left">
-          <div class="list-title"><span>#${idx + 1}</span> <code>${shortAddr(m.address)}</code> ${wallet && m.address === wallet.address ? '<span class="tag tag-mine">YOU</span>' : ''}</div>
+          <div class="list-title"><span>#${idx + 1}</span> <code>${shortAddr(m.address)}</code> ${wallet && m.address === wallet.address ? '<span class="tag tag-mine">YOU</span>' : ''} ${m.pioneerBadge ? '<span class="tag" style="background:rgba(255,215,64,0.18);color:#ffd740;">⚡ Pioneer</span>' : ''}</div>
           <div class="list-sub">Streak: Day ${m.streak} · Claims: ${m.claimsCount}</div>
         </div>
         <div class="list-right">
-          <div class="amt-in">${fmtNum(m.totalMinedQcn, 2)} QCN</div>
+          <div class="amt-in">${fmtNum(m.totalMinedQcn, 2)} QTM</div>
         </div>
       </div>
     `).join("");
@@ -676,7 +1138,7 @@
   function renderStakePools(pools) {
     pools.forEach((p) => {
       const el = document.querySelector(`[data-tvl="${p.id}"]`);
-      if (el) el.textContent = `${fmtNum(p.totalStakedQcn, 2)} QCN`;
+      if (el) el.textContent = `${fmtNum(p.totalStakedQcn, 2)} QTM`;
     });
   }
 
@@ -690,19 +1152,19 @@
       const cur = (p.pendingRewardQcn || 0) + extra;
       liveTotalPending += cur;
       const span = document.querySelector(`[data-pos-pending="${p.id}"]`);
-      if (span) span.textContent = `+${cur.toFixed(6)} QCN`;
+      if (span) span.textContent = `+${cur.toFixed(6)} QTM`;
     });
-    $("stakeLivePending").textContent = `${liveTotalPending.toFixed(6)} QCN`;
+    $("stakeLivePending").textContent = `${liveTotalPending.toFixed(6)} QTM`;
   }
 
   function renderStakePositions(sum) {
-    $("stakeTotalStaked").textContent = `${fmtNum(sum.totalStakedQcn, 2)} QCN`;
-    $("stakeLivePending").textContent = `${Number(sum.totalPendingQcn || 0).toFixed(6)} QCN`;
-    $("stakeTotalClaimed").textContent = `${fmtNum(sum.totalClaimedQcn, 4)} QCN`;
+    $("stakeTotalStaked").textContent = `${fmtNum(sum.totalStakedQcn, 2)} QTM`;
+    $("stakeLivePending").textContent = `${Number(sum.totalPendingQcn || 0).toFixed(6)} QTM`;
+    $("stakeTotalClaimed").textContent = `${fmtNum(sum.totalClaimedQcn, 4)} QTM`;
     const box = $("stakePositionsList");
     const list = sum.positions || [];
     if (!list.length) {
-      box.innerHTML = '<div class="empty-state">No stake positions yet. Select a pool above and stake QCN to start earning yield!</div>';
+      box.innerHTML = '<div class="empty-state">No stake positions yet. Select a pool above and stake QTM to start earning yield!</div>';
       return;
     }
     box.innerHTML = list.map((p) => `
@@ -714,8 +1176,8 @@
             <span class="badge badge-cyan">${p.apy}% APY</span>
           </div>
           <div class="list-sub" style="margin-top:4px;">
-            Staked: <strong>${fmtNum(p.amountQcn, 2)} QCN</strong> · Claimed: ${fmtNum(p.claimedRewardQcn, 4)} QCN
-            ${p.status === "active" ? ` · Pending: <strong style="color:var(--green);" data-pos-pending="${p.id}">+${Number(p.pendingRewardQcn || 0).toFixed(6)} QCN</strong>` : ""}
+            Staked: <strong>${fmtNum(p.amountQcn, 2)} QTM</strong> · Claimed: ${fmtNum(p.claimedRewardQcn, 4)} QTM
+            ${p.status === "active" ? ` · Pending: <strong style="color:var(--green);" data-pos-pending="${p.id}">+${Number(p.pendingRewardQcn || 0).toFixed(6)} QTM</strong>` : ""}
           </div>
         </div>
         ${p.status === "active" ? `
@@ -733,8 +1195,11 @@
         try {
           let r;
           if (localMode) r = localStakeClaim(wallet.address, b.dataset.id);
-          else r = await apiFetch("/api/stake/claim", { method: "POST", body: JSON.stringify({ address: wallet.address, positionId: b.dataset.id }) });
-          setStatus("stakeStatusMsg", `✓ Claimed +${fmtNum(r.transaction.amountQcn, 6)} QCN staking yield!`, true);
+          else {
+          const proof = await window.QChainSigner.signAction(wallet.privateKeyHex, (ts, nonce) => `stake-claim|${wallet.address}|${b.dataset.id}|${ts}|${nonce}`);
+          r = await apiFetch("/api/stake/claim", { method: "POST", body: JSON.stringify({ address: wallet.address, positionId: b.dataset.id, publicKeyHex: proof.publicKeyHex, timestamp: proof.timestamp, actionNonce: proof.actionNonce, signatureHex: proof.signatureHex }) });
+        }
+          setStatus("stakeStatusMsg", `✓ Claimed +${fmtNum(r.transaction.amountQcn, 6)} QTM staking yield!`, true);
           await refreshAll();
         } catch (e) { setStatus("stakeStatusMsg", e.message, false); }
       });
@@ -746,8 +1211,11 @@
         try {
           let r;
           if (localMode) r = localStakeUnstake(wallet.address, b.dataset.id);
-          else r = await apiFetch("/api/stake/unstake", { method: "POST", body: JSON.stringify({ address: wallet.address, positionId: b.dataset.id }) });
-          setStatus("stakeStatusMsg", `✓ Unstaked! Returned ${fmtNum(r.transaction.amountQcn, 4)} QCN to wallet.`, true);
+          else {
+          const proof = await window.QChainSigner.signAction(wallet.privateKeyHex, (ts, nonce) => `stake-unstake|${wallet.address}|${b.dataset.id}|${ts}|${nonce}`);
+          r = await apiFetch("/api/stake/unstake", { method: "POST", body: JSON.stringify({ address: wallet.address, positionId: b.dataset.id, publicKeyHex: proof.publicKeyHex, timestamp: proof.timestamp, actionNonce: proof.actionNonce, signatureHex: proof.signatureHex }) });
+        }
+          setStatus("stakeStatusMsg", `✓ Unstaked! Returned ${fmtNum(r.transaction.amountQcn, 4)} QTM to wallet.`, true);
           await refreshAll();
         } catch (e) { setStatus("stakeStatusMsg", e.message, false); }
       });
@@ -762,14 +1230,14 @@
         apiFetch("/api/swap/pools"),
         apiFetch("/api/swap/balances?address=" + encodeURIComponent(wallet.address)),
       ]);
-      swapBalances = balRes.balances || { QCN: 0, USDT: 0, BTC: 0, SOL: 0 };
+      swapBalances = balRes.balances || { QTM: 0, USDT: 0, BTC: 0, SOL: 0 };
       renderSwapBalances(swapBalances);
       renderSwapPools(poolsRes.pools || []);
       renderSwapHistory(balRes.history || []);
     } catch {
       const s = loadLocalState();
       const tb = s.tokenBalances[wallet.address] || { USDT: 0, BTC: 0, SOL: 0 };
-      swapBalances = { QCN: s.balances[wallet.address] || 0, USDT: tb.USDT || 0, BTC: tb.BTC || 0, SOL: tb.SOL || 0 };
+      swapBalances = { QTM: s.balances[wallet.address] || 0, USDT: tb.USDT || 0, BTC: tb.BTC || 0, SOL: tb.SOL || 0 };
       renderSwapBalances(swapBalances);
       renderSwapPools(s.swapPools.map((p) => ({ ...p, priceAinB: p.reserveB / p.reserveA })));
       renderSwapHistory(s.swapHistory.filter((h) => h.address === wallet.address));
@@ -794,8 +1262,8 @@
     box.innerHTML = pools.map((p) => `
       <div class="list-item">
         <div class="list-left">
-          <div class="list-title"><span class="tag tag-faucet">${p.pair}</span> <span>1 QCN = ${fmtToken(p.tokenB, p.priceAinB)} ${p.tokenB}</span></div>
-          <div class="list-sub">Reserves: ${fmtNum(p.reserveA, 0)} QCN · ${fmtToken(p.tokenB, p.reserveB)} ${p.tokenB}</div>
+          <div class="list-title"><span class="tag tag-faucet">${p.pair}</span> <span>1 QTM = ${fmtToken(p.tokenB, p.priceAinB)} ${p.tokenB}</span></div>
+          <div class="list-sub">Reserves: ${fmtNum(p.reserveA, 0)} QTM · ${fmtToken(p.tokenB, p.reserveB)} ${p.tokenB}</div>
         </div>
         <div class="list-right">
           <div>${p.swapCount || 0} swaps</div>
@@ -808,7 +1276,7 @@
   function renderSwapHistory(hist) {
     const box = $("swapHistoryList");
     if (!hist.length) {
-      box.innerHTML = '<div class="empty-state">No swaps yet. Swap QCN ↔ USDT, BTC, or SOL on the left!</div>';
+      box.innerHTML = '<div class="empty-state">No swaps yet. Swap QTM ↔ USDT, BTC, or SOL on the left!</div>';
       return;
     }
     box.innerHTML = hist.slice(0, 15).map((h) => `
@@ -900,7 +1368,7 @@
           <div class="list-sub">${shortAddr(t.from)} → ${shortAddr(t.to)}</div>
         </div>
         <div class="list-right">
-          <div class="amt-in">${fmtNum(t.amountQcn, 2)} QCN</div>
+          <div class="amt-in">${fmtNum(t.amountQcn, 2)} QTM</div>
           <div class="list-sub">Block #${t.blockHeight}</div>
         </div>
       </div>
@@ -933,13 +1401,14 @@
       if (localMode) res = localClaimMining(wallet.address);
       else {
         try {
-          res = await apiFetch("/api/mine/claim", { method: "POST", body: JSON.stringify({ address: wallet.address }) });
+          const proof = await window.QChainSigner.signAction(wallet.privateKeyHex, (ts, nonce) => `mine-claim|${wallet.address}|${ts}|${nonce}`);
+        res = await apiFetch("/api/mine/claim", { method: "POST", body: JSON.stringify({ address: wallet.address, publicKeyHex: proof.publicKeyHex, timestamp: proof.timestamp, actionNonce: proof.actionNonce, signatureHex: proof.signatureHex }) });
         } catch (e) {
           if (e.message === "OFFLINE_LOCAL_MODE") res = localClaimMining(wallet.address);
           else throw e;
         }
       }
-      setStatus("mineStatusMsg", `✓ Mined +${fmtNum(res.transaction.amountQcn, 2)} QCN! Tx ${shortAddr(res.transaction.hash)}`, true);
+      setStatus("mineStatusMsg", `✓ Mined +${fmtNum(res.transaction.amountQcn, 2)} QTM! Tx ${shortAddr(res.transaction.hash)}`, true);
       await refreshAll();
     } catch (e) {
       setStatus("mineStatusMsg", e.message, false);
@@ -957,7 +1426,7 @@
 
   $("btnShareRefLink").addEventListener("click", async () => {
     const code = $("refMyCode").textContent;
-    const msg = `Join me on QChain (QCN) Post-Quantum L1! Use my referral code ${code} for +5 QCN instant bonus & daily mobile mining: https://qchain.network/?ref=${code}`;
+    const msg = `Join me on Quantum Coin (QTM) / QChain! Use my referral code ${code} for +5 QTM instant bonus & daily mobile mining: https://qchain-node.onrender.com/?ref=${code}`;
     if (navigator.share) {
       await navigator.share({ title: "QChain (QCN) Invite", text: msg }).catch(() => {});
     } else {
@@ -971,11 +1440,15 @@
     if (!wallet) return;
     const code = $("refCodeInput").value.trim().toUpperCase();
     if (!code) return;
-    setStatus("refStatusMsg", "Applying referral code & minting +5 QCN bonus...", true);
+    setStatus("refStatusMsg", "Applying referral code & minting +5 QTM bonus...", true);
     try {
       if (localMode) localApplyReferral(wallet.address, code);
-      else await apiFetch("/api/referral/apply", { method: "POST", body: JSON.stringify({ address: wallet.address, code }) });
-      setStatus("refStatusMsg", `✓ Referral ${code} applied! +5.00 QCN added to your wallet.`, true);
+      else {
+        const upCode = code.toUpperCase();
+        const proof = await window.QChainSigner.signAction(wallet.privateKeyHex, (ts, nonce) => `referral-apply|${wallet.address}|${upCode}|${ts}|${nonce}`);
+        await apiFetch("/api/referral/apply", { method: "POST", body: JSON.stringify({ address: wallet.address, code: upCode, publicKeyHex: proof.publicKeyHex, timestamp: proof.timestamp, actionNonce: proof.actionNonce, signatureHex: proof.signatureHex }) });
+      }
+      setStatus("refStatusMsg", `✓ Referral ${code} applied! +5.00 QTM added to your wallet.`, true);
       $("refCodeInput").value = "";
       await refreshAll();
     } catch (e) {
@@ -1013,8 +1486,23 @@
     try {
       let r;
       if (localMode) r = localStakeCreate(wallet.address, selectedPoolId, amt);
-      else r = await apiFetch("/api/stake/create", { method: "POST", body: JSON.stringify({ privateKeyHex: wallet.privateKeyHex, poolId: selectedPoolId, amountQcn: amt }) });
-      setStatus("stakeStatusMsg", `✓ Staked ${fmtNum(amt, 2)} QCN in ${r.position.poolName} (${r.position.apy}% APY)!`, true);
+      else {
+        const { stakingVaultAddress } = await fetchVaultAddresses();
+        if (!stakingVaultAddress) throw new Error("Could not fetch staking vault address from node");
+        const nonce = await fetchCurrentNonce(wallet.address);
+        const amountMicro = Math.round(amt * 1e6);
+        const signedTx = await window.QChainSigner.signTransaction({
+          privateKeyHex: wallet.privateKeyHex,
+          to: stakingVaultAddress,
+          amountMicro,
+          feeMicro: 1000,
+          nonce,
+          timestamp: Date.now(),
+          memo: `Stake ${selectedPoolId}`,
+        });
+        r = await apiFetch("/api/stake/create", { method: "POST", body: JSON.stringify({ poolId: selectedPoolId, amountQcn: amt, signedTx }) });
+      }
+      setStatus("stakeStatusMsg", `✓ Staked ${fmtNum(amt, 2)} QTM in ${r.position.poolName} (${r.position.apy}% APY)!`, true);
       $("stakeAmountInput").value = "";
       await refreshAll();
     } catch (e) {
@@ -1064,10 +1552,45 @@
     try {
       let r;
       if (localMode) r = localSwapExecute(wallet.address, fromToken, toToken, amountIn);
-      else r = await apiFetch("/api/swap/execute", {
-        method: "POST",
-        body: JSON.stringify({ privateKeyHex: wallet.privateKeyHex, fromToken, toToken, amountIn }),
-      });
+      else if (fromToken === "QCN" || fromToken === "QTM") {
+        const { dexVaultAddress } = await fetchVaultAddresses();
+        if (!dexVaultAddress) throw new Error("Could not fetch DEX vault address from node");
+        const nonce = await fetchCurrentNonce(wallet.address);
+        const amountMicro = Math.round(amountIn * 1e6);
+        const signedTx = await window.QChainSigner.signTransaction({
+          privateKeyHex: wallet.privateKeyHex,
+          to: dexVaultAddress,
+          amountMicro,
+          feeMicro: 1000,
+          nonce,
+          timestamp: Date.now(),
+          memo: `Quantum Swap ${amountIn} ${fromToken} -> ${toToken}`,
+        });
+        r = await apiFetch("/api/swap/execute", {
+          method: "POST",
+          body: JSON.stringify({ fromToken, toToken, amountIn, signedTx }),
+        });
+      } else {
+        const amountInStr = String(amountIn);
+        const proof = await window.QChainSigner.signAction(
+          wallet.privateKeyHex,
+          (ts, nonce) => `swap-token|${wallet.address}|${fromToken.toUpperCase()}|${toToken.toUpperCase()}|${amountInStr}|${ts}|${nonce}`
+        );
+        r = await apiFetch("/api/swap/execute", {
+          method: "POST",
+          body: JSON.stringify({
+            address: wallet.address,
+            fromToken,
+            toToken,
+            amountIn,
+            amountInStr,
+            publicKeyHex: proof.publicKeyHex,
+            timestamp: proof.timestamp,
+            actionNonce: proof.actionNonce,
+            signatureHex: proof.signatureHex,
+          }),
+        });
+      }
       setStatus("swapStatusMsg", `✓ Swapped ${fmtToken(fromToken, amountIn)} ${fromToken} → ${fmtToken(toToken, r.swap.amountOut)} ${toToken}!`, true);
       await refreshAll();
     } catch (e) {
@@ -1080,11 +1603,11 @@
   // Wallet Faucet & Send
   $("btnFaucet").addEventListener("click", async () => {
     if (!wallet) return;
-    setStatus("sendStatusMsg", "Requesting 1,000 QCN from Testnet Faucet...", true);
+    setStatus("sendStatusMsg", "Requesting 1,000 QTM from Testnet Faucet...", true);
     try {
       if (localMode) localFaucet(wallet.address);
       else await apiFetch("/api/faucet", { method: "POST", body: JSON.stringify({ address: wallet.address }) });
-      setStatus("sendStatusMsg", "✓ Received +1,000 QCN from QChain Testnet Faucet!", true);
+      setStatus("sendStatusMsg", "✓ Received +1,000 QTM from QChain Testnet Faucet!", true);
       await refreshAll();
     } catch (e) {
       setStatus("sendStatusMsg", e.message, false);
@@ -1101,11 +1624,24 @@
     try {
       let res;
       if (localMode) res = localSend(wallet.address, to, amountQcn, memo);
-      else res = await apiFetch("/api/tx/send", {
-        method: "POST",
-        body: JSON.stringify({ privateKeyHex: wallet.privateKeyHex, to, amountQcn, memo }),
-      });
-      setStatus("sendStatusMsg", `✓ Sent ${fmtNum(amountQcn, 4)} QCN! Tx ${shortAddr(res.transaction.hash)} finalized in Block #${res.transaction.blockHeight}`, true);
+      else {
+        const nonce = await fetchCurrentNonce(wallet.address);
+        const amountMicro = Math.round(amountQcn * 1e6);
+        const signedTx = await window.QChainSigner.signTransaction({
+          privateKeyHex: wallet.privateKeyHex,
+          to,
+          amountMicro,
+          feeMicro: 1000,
+          nonce,
+          timestamp: Date.now(),
+          memo,
+        });
+        res = await apiFetch("/api/tx/send", {
+          method: "POST",
+          body: JSON.stringify({ signedTx }),
+        });
+      }
+      setStatus("sendStatusMsg", `✓ Sent ${fmtNum(amountQcn, 4)} QTM! Tx ${shortAddr(res.transaction.hash)} finalized in Block #${res.transaction.blockHeight}`, true);
       $("sendAmount").value = "";
       $("sendMemo").value = "";
       await refreshAll();
@@ -1164,7 +1700,7 @@
     if (!wallet) return;
     keyModalMode = "backup";
     $("keyModalTitle").textContent = "Backup ML-DSA-65 Private Key";
-    $("keyModalDesc").textContent = "Store this hex key safely offline. Anyone with it can spend your QCN.";
+    $("keyModalDesc").textContent = "Store this hex key safely offline. Anyone with it can spend your QTM.";
     $("keyModalTextarea").value = wallet.privateKeyHex;
     $("keyModalTextarea").readOnly = true;
     $("btnKeyModalAction").textContent = "Done";
@@ -1202,11 +1738,9 @@
     const hex = $("keyModalTextarea").value.trim();
     if (!hex) return;
     try {
-      const imported = await apiFetch("/api/wallet/import", {
-        method: "POST", body: JSON.stringify({ privateKeyHex: hex }),
-      });
+      const imported = await window.QChainSigner.importPrivateKey(hex);
       wallet = { address: imported.address, publicKeyHex: imported.publicKeyHex, privateKeyHex: imported.privateKeyHex, cryptoSpec: imported.cryptoSpec };
-      localStorage.setItem(LS_WALLET, JSON.stringify(wallet));
+      persistWalletEncrypted(wallet);
       renderWalletIdentity();
       await refreshAll();
       $("keyModal").classList.add("hidden");
@@ -1217,7 +1751,7 @@
 
   // Settings Modal
   const openSettings = () => {
-    $("nodeUrlInput").value = localStorage.getItem(LS_NODE_URL) || "";
+    $("nodeUrlInput").value = localStorage.getItem(LS_NODE_URL) || defaultNodeUrl();
     setStatus("settingsStatusMsg", "", true);
     $("settingsModal").classList.remove("hidden");
   };
@@ -1240,9 +1774,10 @@
   });
   $("btnResetNodeUrl").addEventListener("click", async () => {
     localStorage.removeItem(LS_NODE_URL);
-    $("nodeUrlInput").value = "";
+    $("nodeUrlInput").value = defaultNodeUrl();
+    await checkNodeHealth({ silent: false, maxAttempts: 2 });
     await refreshAll();
-    setStatus("settingsStatusMsg", "Reset to default.", true);
+    setStatus("settingsStatusMsg", "Reset to default live QChain node.", true);
   });
 
   // Benchmarks & Refresh buttons
@@ -1269,10 +1804,121 @@
   $("btnRefreshWallet").addEventListener("click", refreshWallet);
 
 
-  // ==================== v1.2.0: AUTH, 1-WALLET LOCK, PROFILE & KYC ====================
+  // ==================== v1.2.1: LOCAL ACCOUNT VAULT (Render Free-Tier Resilient) ====================
+  function normalizeIdentifier(id) {
+    const s = String(id || "").trim();
+    if (!s) return "";
+    if (s.includes("@")) return s.toLowerCase();
+    const hasPlus = s.startsWith("+");
+    const digits = s.replace(/[^0-9]/g, "");
+    return hasPlus ? "+" + digits : digits;
+  }
+
+  async function hashPasswordLocal(salt, password) {
+    const input = salt + ":" + password;
+    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+      return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    // Pure-JS fallback hash (FNV-1a 64-bit pair) for non-secure HTTP contexts
+    let h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (let i = 0; i < input.length; i++) {
+      const c = input.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+      h2 = Math.imul(h2 ^ (c + i), 2246822519) >>> 0;
+    }
+    return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+  }
+
+  function loadAccountVault() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(LS_ACCOUNT_VAULT) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }
+
+  function saveAccountVault(arr) {
+    try { localStorage.setItem(LS_ACCOUNT_VAULT, JSON.stringify(arr)); } catch {}
+  }
+
+  function findVaultAccount(identifier) {
+    const norm = normalizeIdentifier(identifier);
+    if (!norm) return null;
+    const list = loadAccountVault();
+    return list.find((a) => normalizeIdentifier(a.email) === norm || (a.phone && normalizeIdentifier(a.phone) === norm)) || null;
+  }
+
+  async function saveVaultAccount(user, walletBundle, password) {
+    if (!user || !user.email) return;
+    const list = loadAccountVault();
+    const normEmail = normalizeIdentifier(user.email);
+    const idx = list.findIndex((a) => normalizeIdentifier(a.email) === normEmail);
+    const prev = idx >= 0 ? list[idx] : {};
+    let pwSalt = prev.pwSalt || randomHex(12);
+    let pwHash = prev.pwHash || "";
+    if (password) {
+      pwSalt = randomHex(12);
+      pwHash = await hashPasswordLocal(pwSalt, password);
+    }
+    const entry = {
+      id: user.id || prev.id || "usr_local_" + randomHex(8),
+      fullName: user.fullName || prev.fullName || "QChain User",
+      email: normEmail,
+      phone: user.phone || prev.phone || "",
+      country: user.country || prev.country || "Global",
+      dateOfBirth: user.dateOfBirth || prev.dateOfBirth || "1995-01-01",
+      emailVerified: Boolean(user.emailVerified ?? prev.emailVerified),
+      phoneVerified: Boolean(user.phoneVerified ?? prev.phoneVerified),
+      kycStatus: user.kycStatus || prev.kycStatus || "unverified",
+      pwSalt,
+      pwHash,
+      privKeyHash: (walletBundle && walletBundle.privateKeyHex) ? await sha256HexLocal(walletBundle.privateKeyHex) : (prev.privKeyHash || ""),
+      wallet: (walletBundle && walletBundle.address)
+        ? {
+            address: walletBundle.address,
+            publicKeyHex: walletBundle.publicKeyHex || "",
+            cryptoSpec: walletBundle.cryptoSpec || "NIST FIPS 204 ML-DSA-65",
+            encryptedPrivateKey: (walletBundle.privateKeyHex && password)
+              ? await encryptSecretLocal(walletBundle.privateKeyHex, password)
+              : (walletBundle.privateKeyHex ? await encryptSecretLocal(walletBundle.privateKeyHex, getOrCreateDeviceKeyHex()) : (prev.wallet && prev.wallet.encryptedPrivateKey) || ""),
+          }
+        : prev.wallet,
+      updatedAt: Date.now(),
+    };
+    if (idx >= 0) list[idx] = entry;
+    else list.push(entry);
+    saveAccountVault(list);
+  }
+
+  async function verifyVaultPassword(entry, password) {
+    if (!entry || !entry.pwSalt || !entry.pwHash) return false;
+    const h = await hashPasswordLocal(entry.pwSalt, password);
+    return h === entry.pwHash;
+  }
+
+  function vaultEntryToUser(entry) {
+    return {
+      id: entry.id,
+      fullName: entry.fullName,
+      email: entry.email,
+      phone: entry.phone,
+      country: entry.country,
+      dateOfBirth: entry.dateOfBirth,
+      walletAddress: entry.wallet ? entry.wallet.address : "",
+      walletPublicKeyHex: entry.wallet ? entry.wallet.publicKeyHex : "",
+      walletCryptoSpec: (entry.wallet && entry.wallet.cryptoSpec) || "NIST FIPS 204 ML-DSA-65",
+      walletBound: Boolean(entry.wallet && entry.wallet.address),
+      emailVerified: Boolean(entry.emailVerified),
+      phoneVerified: Boolean(entry.phoneVerified),
+      kycStatus: entry.kycStatus || "unverified",
+    };
+  }
+
+  // ==================== v1.2.1: AUTH, 1-WALLET LOCK, PROFILE & KYC ====================
   function showAuthGate(mode = "login") {
     $("authGate").classList.remove("hidden");
     $("verifyStep").classList.add("hidden");
+    $("resetForm").classList.add("hidden");
     $("authModeTabs").classList.remove("hidden");
     if (mode === "register") {
       $("btnAuthTabRegister").classList.add("active");
@@ -1284,6 +1930,12 @@
       $("loginForm").classList.add("hidden");
       $("registerForm").classList.add("hidden");
       $("verifyStep").classList.remove("hidden");
+    } else if (mode === "reset") {
+      $("authModeTabs").classList.add("hidden");
+      $("loginForm").classList.add("hidden");
+      $("registerForm").classList.add("hidden");
+      $("resetForm").classList.remove("hidden");
+      setStatus("resetStatusMsg", "", true);
     } else {
       $("btnAuthTabLogin").classList.add("active");
       $("btnAuthTabRegister").classList.remove("active");
@@ -1317,7 +1969,7 @@
     }
     if (boundWallet && boundWallet.address && boundWallet.privateKeyHex) {
       wallet = boundWallet;
-      localStorage.setItem(LS_WALLET, JSON.stringify(wallet));
+      persistWalletEncrypted(wallet);
       renderWalletIdentity();
     }
     renderAuthUI();
@@ -1454,10 +2106,8 @@
 
   async function refreshAuthSession() {
     if (!wallet) {
-      try {
-        const savedW = JSON.parse(localStorage.getItem(LS_WALLET) || "null");
-        if (savedW && savedW.address && savedW.privateKeyHex) wallet = savedW;
-      } catch {}
+      const savedW = await loadWalletDecrypted();
+      if (savedW && savedW.address && savedW.privateKeyHex) wallet = savedW;
     }
     if (!authToken) {
       showAuthGate("login");
@@ -1479,17 +2129,29 @@
       hideAuthGate();
       return true;
     } catch (e) {
-      if (String(e.message || "").includes("OFFLINE_LOCAL_MODE")) {
-        // Offline fallback: keep cached user if available
-        try {
-          authUser = JSON.parse(localStorage.getItem(LS_AUTH_USER) || "null");
-        } catch {}
-        renderAuthUI();
-        hideAuthGate();
-        return Boolean(authUser);
+      const cachedUser = (() => { try { return JSON.parse(localStorage.getItem(LS_AUTH_USER) || "null"); } catch { return null; } })();
+      if (e.isNetworkError || String(e.message || "").includes("OFFLINE_LOCAL_MODE")) {
+        // Offline fallback: keep cached user & wallet if available
+        if (cachedUser && wallet) {
+          authUser = cachedUser;
+          setConnBadge("local", "Local Mode");
+          renderAuthUI();
+          hideAuthGate();
+          return true;
+        }
+        showAuthGate("login");
+        return false;
       }
+      // Server returned 401 (e.g. Render Free Tier restarted and cleared sessions)
+      const prevEmail = cachedUser && cachedUser.email ? cachedUser.email : "";
       clearAuthSession();
       showAuthGate("login");
+      if (prevEmail) {
+        $("loginIdentifier").value = prevEmail;
+        if (findVaultAccount(prevEmail)) {
+          setStatus("loginStatusMsg", "Enter your password to sync your account with the live QChain server.", true);
+        }
+      }
       return false;
     }
   }
@@ -1532,25 +2194,66 @@
   // Auth Gate Tab Switching
   $("btnAuthTabLogin").addEventListener("click", () => showAuthGate("login"));
   $("btnAuthTabRegister").addEventListener("click", () => showAuthGate("register"));
+  if ($("btnAuthSettings")) $("btnAuthSettings").addEventListener("click", openSettings);
+  if ($("btnShowReset")) $("btnShowReset").addEventListener("click", () => {
+    const curId = $("loginIdentifier").value.trim();
+    if (curId) $("resetIdentifier").value = curId;
+    showAuthGate("reset");
+  });
+  if ($("btnBackToLogin")) $("btnBackToLogin").addEventListener("click", () => showAuthGate("login"));
   $("btnAccountPill").addEventListener("click", () => {
     if (authUser) switchTab("security");
     else showAuthGate("login");
   });
   $("btnBannerOpenKyc").addEventListener("click", () => switchTab("kyc"));
 
-  // Login Form
+  // Helper: unlock local device private key from vault or local wallet storage
+  async function unlockLocalDeviceWallet(vaultEntry, password, expectedAddress) {
+    let decPriv = "";
+    if (vaultEntry && vaultEntry.wallet) {
+      decPriv = vaultEntry.wallet.encryptedPrivateKey
+        ? (await decryptSecretLocal(vaultEntry.wallet.encryptedPrivateKey, password) || await decryptSecretLocal(vaultEntry.wallet.encryptedPrivateKey, getOrCreateDeviceKeyHex()))
+        : (vaultEntry.wallet.privateKeyHex || "");
+    }
+    if (!decPriv) {
+      const savedW = await loadWalletDecrypted();
+      if (savedW && savedW.privateKeyHex) decPriv = savedW.privateKeyHex;
+    }
+    if (decPriv && window.QChainSigner && window.QChainSigner.isRealMLDSA65PrivateKey(decPriv)) {
+      const kp = await window.QChainSigner.importPrivateKey(decPriv);
+      if (!expectedAddress || kp.address === expectedAddress) return kp;
+    }
+    if (decPriv && vaultEntry && vaultEntry.wallet) {
+      return { ...vaultEntry.wallet, privateKeyHex: decPriv };
+    }
+    return null;
+  }
+
+  // Login Form (non-custodial: private key stays on device; explicit consent before online re-sync)
   $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    setStatus("loginStatusMsg", "Signing in & decrypting quantum wallet...", true);
+    const identifier = $("loginIdentifier").value.trim();
+    const password = $("loginPassword").value;
+    setStatus("loginStatusMsg", "Signing in & unlocking device quantum wallet...", true);
     try {
       const res = await apiFetch("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({
-          identifier: $("loginIdentifier").value.trim(),
-          password: $("loginPassword").value,
-        }),
+        body: JSON.stringify({ identifier, password }),
       });
-      applyAuthSession(res.token, res.user, res.wallet);
+      const vaultEntry = findVaultAccount(identifier) || findVaultAccount(res.user.email);
+      let deviceWallet = await unlockLocalDeviceWallet(vaultEntry, password, res.user.walletAddress);
+      if (!deviceWallet || deviceWallet.address !== res.user.walletAddress) {
+        // User signed in on a new device without their local private key -> prompt local import
+        applyAuthSession(res.token, res.user, null);
+        $("loginPassword").value = "";
+        setStatus("loginStatusMsg", "Signed in, but your quantum private key is only stored on your original device. Open Backup / Import Key to restore it locally.", false);
+        hideAuthGate();
+        renderAuthUI();
+        await refreshAll();
+        return;
+      }
+      await saveVaultAccount(res.user, deviceWallet, password);
+      applyAuthSession(res.token, res.user, deviceWallet);
       $("loginPassword").value = "";
       const kyc = await apiFetch("/api/kyc/status").catch(() => ({ status: res.user.kycStatus || "unverified" }));
       kycStatus = kyc;
@@ -1558,43 +2261,320 @@
       hideAuthGate();
       await refreshAll();
     } catch (err) {
+      const vaultEntry = findVaultAccount(identifier);
+      // Case 1: Node is offline / unreachable -> allow local vault sign-in
+      if (err.isNetworkError || String(err.message || "").includes("OFFLINE_LOCAL_MODE")) {
+        if (vaultEntry && await verifyVaultPassword(vaultEntry, password)) {
+          const localUser = vaultEntryToUser(vaultEntry);
+          setConnBadge("local", "Local Mode");
+          let unlockedWallet = await unlockLocalDeviceWallet(vaultEntry, password, null);
+          const mig = await ensureRealMLDSA65Wallet(unlockedWallet);
+          unlockedWallet = mig.wallet;
+          localUser.walletAddress = unlockedWallet.address;
+          localUser.walletPublicKeyHex = unlockedWallet.publicKeyHex;
+          if (mig.migratedFrom) await saveVaultAccount(localUser, unlockedWallet, password);
+          applyAuthSession("local_" + randomHex(12), localUser, unlockedWallet);
+          $("loginPassword").value = "";
+          kycStatus = { status: localUser.kycStatus || "unverified" };
+          renderAuthUI();
+          hideAuthGate();
+          await refreshAll();
+          return;
+        }
+        setStatus("loginStatusMsg", "Cannot reach QChain node right now. Please wait a moment and try again, or create an account in Local Mode.", false);
+        return;
+      }
+
+      // Case 2: Node responded with 401/404 -> check if local vault exists (e.g. Render restarted or local user connecting online)
+      if (vaultEntry) {
+        const pwOk = await verifyVaultPassword(vaultEntry, password);
+        if (!pwOk) {
+          setStatus("loginStatusMsg", "Incorrect password for this account. Tap 'Forgot Password / Reset Account?' below if needed.", false);
+          return;
+        }
+        let unlockedWallet = await unlockLocalDeviceWallet(vaultEntry, password, null);
+        const mig = await ensureRealMLDSA65Wallet(unlockedWallet);
+        unlockedWallet = mig.wallet;
+
+        // NEVER silently upload personal data — ask explicit consent first!
+        const consented = await requestOnlineSyncConsent(vaultEntry);
+        if (!consented) {
+          const localUser = vaultEntryToUser(vaultEntry);
+          localUser.walletAddress = unlockedWallet.address;
+          localUser.walletPublicKeyHex = unlockedWallet.publicKeyHex;
+          if (mig.migratedFrom) await saveVaultAccount(localUser, unlockedWallet, password);
+          setConnBadge("local", "Local Mode");
+          applyAuthSession("local_" + randomHex(12), localUser, unlockedWallet);
+          $("loginPassword").value = "";
+          kycStatus = { status: localUser.kycStatus || "unverified" };
+          renderAuthUI();
+          hideAuthGate();
+          await refreshAll();
+          setStatus("mineStatusMsg", "Staying in Local Mode — no personal data was uploaded.", true);
+          return;
+        }
+
+        setStatus("loginStatusMsg", "Signing ML-DSA-65 proof on device & syncing public account...", true);
+        try {
+          const emailNorm = String(vaultEntry.email || "").trim().toLowerCase();
+          const proof = await window.QChainSigner.signAction(
+            unlockedWallet.privateKeyHex,
+            (ts, nonce) => `register|${emailNorm}|${unlockedWallet.address}|${ts}|${nonce}`
+          );
+          const regRes = await apiFetch("/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+              fullName: vaultEntry.fullName || "QChain User",
+              email: vaultEntry.email,
+              phone: vaultEntry.phone || "+10000000000",
+              country: vaultEntry.country || "Global",
+              dateOfBirth: vaultEntry.dateOfBirth || "1995-01-01",
+              password,
+              publicKeyHex: unlockedWallet.publicKeyHex,
+              walletProofTs: proof.timestamp,
+              walletProofNonce: proof.actionNonce,
+              walletProofSigHex: proof.signatureHex,
+            }),
+          });
+          if (vaultEntry.emailVerified && regRes.devVerificationCode && regRes.token) {
+            authToken = regRes.token;
+            await apiFetch("/api/auth/verify", {
+              method: "POST",
+              body: JSON.stringify({ code: regRes.devVerificationCode }),
+            }).catch(() => {});
+            regRes.user.emailVerified = true;
+            regRes.user.phoneVerified = true;
+          }
+          await saveVaultAccount(regRes.user, unlockedWallet, password);
+          applyAuthSession(regRes.token, regRes.user, unlockedWallet);
+          $("loginPassword").value = "";
+          kycStatus = { status: regRes.user.kycStatus || "unverified" };
+          renderAuthUI();
+          hideAuthGate();
+          await refreshAll();
+          setStatus("mineStatusMsg", mig.migratedFrom
+            ? "✓ Upgraded to on-device ML-DSA-65 wallet (local balances preserved) & synced online!"
+            : "✓ Welcome back! Public account synced with live QChain node (private key stayed on device).", true);
+          return;
+        } catch (syncErr) {
+          setStatus("loginStatusMsg", syncErr.message || "Could not re-sync account. Try Forgot Password / Reset.", false);
+          return;
+        }
+      }
+
       setStatus("loginStatusMsg", err.message, false);
     }
   });
 
-  // Register Form
+  // Register Form (non-custodial: keypair generated & proof signed strictly on device!)
   $("registerForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const pw = $("regPassword").value;
-    if (pw !== $("regConfirmPassword").value) {
+    const cpw = $("regConfirmPassword").value;
+    if (pw !== cpw) {
       setStatus("registerStatusMsg", "Passwords do not match.", false);
       return;
     }
-    setStatus("registerStatusMsg", "Creating account & generating NIST ML-DSA-65 wallet...", true);
+    if (pw.length < 8) {
+      setStatus("registerStatusMsg", "Password must be at least 8 characters.", false);
+      return;
+    }
+    const consentBox = $("regConsentCheck");
+    if (consentBox && !consentBox.checked) {
+      setStatus("registerStatusMsg", "Please check the consent box before creating an online account.", false);
+      return;
+    }
+    const fullName = $("regFullName").value.trim();
+    const email = $("regEmail").value.trim();
+    const phone = $("regPhone").value.trim();
+    const country = $("regCountry").value.trim();
+    const dateOfBirth = $("regDob").value;
+
+    setStatus("registerStatusMsg", "Generating NIST ML-DSA-65 quantum keypair on your device...", true);
+    let deviceWallet;
     try {
+      deviceWallet = await window.QChainSigner.generateKeyPair();
+    } catch (wErr) {
+      setStatus("registerStatusMsg", "Device signer error: " + (wErr.message || wErr), false);
+      return;
+    }
+
+    try {
+      const emailNorm = email.toLowerCase();
+      const proof = await window.QChainSigner.signAction(
+        deviceWallet.privateKeyHex,
+        (ts, nonce) => `register|${emailNorm}|${deviceWallet.address}|${ts}|${nonce}`
+      );
       const res = await apiFetch("/api/auth/register", {
         method: "POST",
         body: JSON.stringify({
-          fullName: $("regFullName").value.trim(),
-          email: $("regEmail").value.trim(),
-          phone: $("regPhone").value.trim(),
-          country: $("regCountry").value.trim(),
-          dateOfBirth: $("regDob").value,
+          fullName,
+          email,
+          phone,
+          country,
+          dateOfBirth,
           password: pw,
+          publicKeyHex: deviceWallet.publicKeyHex,
+          walletProofTs: proof.timestamp,
+          walletProofNonce: proof.actionNonce,
+          walletProofSigHex: proof.signatureHex,
         }),
       });
-      applyAuthSession(res.token, res.user, res.wallet);
+      await saveVaultAccount(res.user, deviceWallet, pw);
+      applyAuthSession(res.token, res.user, deviceWallet);
       kycStatus = { status: "unverified" };
       $("regPassword").value = "";
       $("regConfirmPassword").value = "";
       showAuthGate("verify");
+      $("verifyDesc").textContent = `Enter the 6-digit code sent to ${res.user.email} to complete registration.`;
       showDevCodeBanner(res.devVerificationCode || "", res.verificationNote || "");
-      setStatus("verifyStatusMsg", "✓ Account created & bound to " + shortAddr(res.wallet.address), true);
-      await refreshAll();
     } catch (err) {
+      if (err.isNetworkError || String(err.message || "").includes("OFFLINE_LOCAL_MODE")) {
+        if (findVaultAccount(email) || findVaultAccount(phone)) {
+          setStatus("registerStatusMsg", "An account with this email or phone already exists on this device. Tap Sign In instead.", false);
+          return;
+        }
+        const localUser = {
+          id: "usr_local_" + randomHex(8),
+          fullName,
+          email: email.toLowerCase(),
+          phone,
+          country,
+          dateOfBirth,
+          walletAddress: deviceWallet.address,
+          walletPublicKeyHex: deviceWallet.publicKeyHex,
+          walletCryptoSpec: deviceWallet.cryptoSpec,
+          walletBound: true,
+          emailVerified: true,
+          phoneVerified: true,
+          kycStatus: "unverified",
+          createdAt: new Date().toISOString(),
+        };
+        await saveVaultAccount(localUser, deviceWallet, pw);
+        setConnBadge("local", "Local Mode");
+        applyAuthSession("local_" + randomHex(12), localUser, deviceWallet);
+        kycStatus = { status: "unverified" };
+        $("regPassword").value = "";
+        $("regConfirmPassword").value = "";
+        renderAuthUI();
+        hideAuthGate();
+        await refreshAll();
+        return;
+      }
       setStatus("registerStatusMsg", err.message, false);
     }
   });
+
+  // Forgot Password / Reset Account Form (non-custodial: signs reset proof on device, NEVER sends privateKeyHex!)
+  if ($("resetForm")) {
+    $("resetForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const identifier = $("resetIdentifier").value.trim();
+      const privKeyInput = $("resetPrivateKey").value.trim();
+      const newPw = $("resetNewPassword").value;
+      const confirmPw = $("resetConfirmPassword").value;
+
+      if (newPw.length < 8) {
+        setStatus("resetStatusMsg", "New password must be at least 8 characters.", false);
+        return;
+      }
+      if (newPw !== confirmPw) {
+        setStatus("resetStatusMsg", "New passwords do not match.", false);
+        return;
+      }
+      if (!privKeyInput) {
+        setStatus("resetStatusMsg", "Please paste your backed-up ML-DSA-65 private key (verified locally on your device).", false);
+        return;
+      }
+
+      setStatus("resetStatusMsg", "Verifying private key & signing reset proof locally on device...", true);
+      let kp;
+      try {
+        kp = await window.QChainSigner.importPrivateKey(privKeyInput);
+      } catch (kErr) {
+        setStatus("resetStatusMsg", "Invalid ML-DSA-65 private key: " + (kErr.message || kErr), false);
+        return;
+      }
+
+      const vaultEntry = findVaultAccount(identifier);
+      try {
+        const proof = await window.QChainSigner.signAction(
+          kp.privateKeyHex,
+          (ts, nonce) => `reset-password|${identifier.toLowerCase()}|${kp.address}|${ts}|${nonce}`
+        );
+        const res = await apiFetch("/api/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            identifier,
+            newPassword: newPw,
+            publicKeyHex: proof.publicKeyHex,
+            timestamp: proof.timestamp,
+            actionNonce: proof.actionNonce,
+            signatureHex: proof.signatureHex,
+          }),
+        });
+        await saveVaultAccount(res.user, kp, newPw);
+        applyAuthSession(res.token, res.user, kp);
+        $("resetNewPassword").value = "";
+        $("resetConfirmPassword").value = "";
+        $("resetPrivateKey").value = "";
+        hideAuthGate();
+        await refreshAll();
+        setStatus("mineStatusMsg", "✓ Password reset via on-device ML-DSA-65 proof (private key never left your device).", true);
+      } catch (err) {
+        if (vaultEntry) {
+          const consented = await requestOnlineSyncConsent(vaultEntry);
+          if (!consented) {
+            const localUser = vaultEntryToUser(vaultEntry);
+            localUser.walletAddress = kp.address;
+            localUser.walletPublicKeyHex = kp.publicKeyHex;
+            await saveVaultAccount(localUser, kp, newPw);
+            setConnBadge("local", "Local Mode");
+            applyAuthSession("local_" + randomHex(12), localUser, kp);
+            $("resetPrivateKey").value = "";
+            hideAuthGate();
+            await refreshAll();
+            return;
+          }
+          try {
+            const emailNorm = String(vaultEntry.email || "").trim().toLowerCase();
+            const proof = await window.QChainSigner.signAction(
+              kp.privateKeyHex,
+              (ts, nonce) => `register|${emailNorm}|${kp.address}|${ts}|${nonce}`
+            );
+            const regRes = await apiFetch("/api/auth/register", {
+              method: "POST",
+              body: JSON.stringify({
+                fullName: vaultEntry.fullName || "QChain User",
+                email: vaultEntry.email,
+                phone: vaultEntry.phone || "+10000000000",
+                country: vaultEntry.country || "Global",
+                dateOfBirth: vaultEntry.dateOfBirth || "1995-01-01",
+                password: newPw,
+                publicKeyHex: kp.publicKeyHex,
+                walletProofTs: proof.timestamp,
+                walletProofNonce: proof.actionNonce,
+                walletProofSigHex: proof.signatureHex,
+              }),
+            });
+            await saveVaultAccount(regRes.user, kp, newPw);
+            applyAuthSession(regRes.token, regRes.user, kp);
+            $("resetNewPassword").value = "";
+            $("resetConfirmPassword").value = "";
+            $("resetPrivateKey").value = "";
+            hideAuthGate();
+            await refreshAll();
+            setStatus("mineStatusMsg", "✓ Password reset & public account synced with live QChain node!", true);
+            return;
+          } catch (syncErr) {
+            setStatus("resetStatusMsg", syncErr.message || err.message, false);
+            return;
+          }
+        }
+        setStatus("resetStatusMsg", err.message, false);
+      }
+    });
+  }
 
   // 6-Digit Verify Step
   $("btnFillDevCode").addEventListener("click", () => {
@@ -1613,6 +2593,7 @@
       if (res.user) {
         authUser = res.user;
         localStorage.setItem(LS_AUTH_USER, JSON.stringify(authUser));
+        await saveVaultAccount(authUser, wallet, null);
       }
       renderAuthUI();
       $("verifyCodeInput").value = "";
@@ -1667,21 +2648,35 @@
     }
   });
 
-  // Export Bound Wallet Key (Password Protected)
+  // Export Quantum Private Key Form (100% on-device — server NEVER has your private key)
   $("exportKeyForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    setStatus("exportKeyStatus", "Verifying password & decrypting ML-DSA-65 key...", true);
+    const pw = $("exportKeyPassword").value;
+    setStatus("exportKeyStatus", "Verifying password & unlocking local device key...", true);
     try {
-      const res = await apiFetch("/api/auth/export-key", {
-        method: "POST",
-        body: JSON.stringify({ password: $("exportKeyPassword").value }),
-      });
+      const vaultEntry = authUser ? findVaultAccount(authUser.email) : null;
+      if (vaultEntry && !(await verifyVaultPassword(vaultEntry, pw))) {
+        throw new Error("Incorrect password");
+      }
+      const unlocked = await unlockLocalDeviceWallet(vaultEntry, pw, authUser ? authUser.walletAddress : null);
+      if (!unlocked || !unlocked.privateKeyHex) {
+        throw new Error("Private key is not present on this device.");
+      }
+      const backupObj = {
+        walletType: "QChain Post-Quantum Non-Custodial Wallet",
+        cryptoSpec: unlocked.cryptoSpec || "NIST FIPS 204 · ML-DSA-65",
+        address: unlocked.address,
+        publicKeyHex: unlocked.publicKeyHex,
+        privateKeyHex: unlocked.privateKeyHex,
+        accountEmail: authUser ? authUser.email : "",
+        exportedAt: new Date().toISOString(),
+      };
+      lastExportedBackupJson = JSON.stringify(backupObj, null, 2);
       $("exportKeyPassword").value = "";
-      lastExportedBackupJson = res.backupJson || JSON.stringify(res, null, 2);
-      $("exportKeyOutput").value = res.privateKeyHex;
+      $("exportKeyOutput").value = unlocked.privateKeyHex;
       $("exportKeyOutput").classList.remove("hidden");
       $("btnDownloadBackup").classList.remove("hidden");
-      setStatus("exportKeyStatus", "✓ Quantum private key unlocked. Keep it offline and secret.", true);
+      setStatus("exportKeyStatus", "✓ Quantum private key unlocked locally on your device. Keep it offline and secret.", true);
     } catch (err) {
       setStatus("exportKeyStatus", err.message, false);
     }
@@ -1712,10 +2707,13 @@
         method: "POST",
         body: JSON.stringify({ currentPassword: $("cpCurrent").value, newPassword: np }),
       });
+      if (authUser && wallet) {
+        await saveVaultAccount(authUser, wallet, np);
+      }
       $("cpCurrent").value = "";
       $("cpNew").value = "";
       $("cpConfirm").value = "";
-      setStatus("cpStatusMsg", "✓ " + (res.message || "Password updated."), true);
+      setStatus("cpStatusMsg", "✓ " + (res.message || "Password updated & local key re-encrypted."), true);
     } catch (err) {
       setStatus("cpStatusMsg", err.message, false);
     }
@@ -1758,6 +2756,11 @@
   // KYC Submit Form
   $("kycForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const kycConsent = $("kycConsentCheck");
+    if (kycConsent && !kycConsent.checked) {
+      setStatus("kycFormStatus", "Please check the KYC upload consent box before submitting.", false);
+      return;
+    }
     if (!kycIdFrontData || !kycSelfieData) {
       setStatus("kycFormStatus", "Please upload both your Government ID Front photo and your Selfie photo.", false);
       return;
@@ -1867,25 +2870,52 @@
 
   $("btnLoadAdminKyc").addEventListener("click", loadAdminKycQueue);
 
+  // Expose safe core hooks for v2.8.0 QTM Hub (Shop, Network Switcher, Halving Ticker, Security Scanner)
+  window.QChainCore = {
+    getWallet: () => wallet,
+    getAccount: () => account,
+    getMiningStatus: () => miningStatus,
+    apiFetch,
+    loadLocalState,
+    saveLocalState,
+    getLocalShopEffects,
+    computeLocalHalvingInfo,
+    assessTxRiskLocal,
+    refreshAll,
+    refreshMining,
+    refreshWallet,
+    shortAddr,
+    fmtNum,
+    setStatus,
+    randomHex,
+    MINING_POOL_QTM,
+    MAX_SUPPLY_QTM,
+  };
+
   // Boot
   (async function boot() {
-    // Support ?ref=QCN-XXXXXX deep link prefill
+    // Support ?ref=QTM-XXXXXX deep link prefill
     const params = new URLSearchParams(location.search);
     if (params.get("ref")) {
       $("refCodeInput").value = params.get("ref").trim().toUpperCase();
     }
-    const authed = await refreshAuthSession();
+    // Always probe live QChain node health immediately so connection badge never sticks on Connecting
+    const [nodeOnline, authed] = await Promise.all([
+      checkNodeHealth({ silent: false, maxAttempts: 3 }),
+      refreshAuthSession(),
+    ]);
     if (authed) {
       renderWalletIdentity();
       await refreshAll();
-    } else if (localMode) {
-      await ensureWallet();
-      await refreshAll();
+    } else if (!nodeOnline && localMode) {
+      // Node unreachable and not signed in — keep auth gate open so user can sign in or create local account
+      setConnBadge("local", "Local Mode");
     }
     countdownTimer = setInterval(() => {
       updateMiningCountdownUI();
       tickStakeRewardsUI();
     }, 1000);
-    setInterval(() => { if (!localMode) refreshExplorer(); }, 8000);
+    setInterval(() => { if (!localMode && authUser) refreshExplorer(); }, 8000);
+    setInterval(() => { checkNodeHealth({ silent: true, maxAttempts: 1 }); }, 30000);
   })();
 })();
