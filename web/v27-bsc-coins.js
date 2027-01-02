@@ -283,7 +283,7 @@
 
   function listHtml(kind) {
     return '<div class="card q27-list-card" data-q27-list="' + kind + '">' +
-      '<div class="q27-list-head"><div><h2>BNB Smart Chain coins</h2><p class="q27-sub">Real QCOIN, QCN and QMEME (BEP-20) and BNB. Tap a coin for Send, Receive, History and alerts.</p></div>' +
+      '<div class="q27-list-head"><div><h2>BNB Smart Chain coins</h2><p class="q27-sub">Tap a coin for details, receive, history or alerts.</p></div>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-q27-refresh title="Refresh">&#8635;</button></div>' +
       '<div class="q27-rows" data-q27-rows></div>' +
       '<div class="q27-total" data-q27-total></div>' +
@@ -301,7 +301,6 @@
       (isBnb ? BNB_ICON : logoImg(sym)) +
       '<span class="q27-row-main"><span class="q27-row-sym">' + sym + ' <span class="q27-row-name">' + esc(name === sym ? "" : name) + '</span></span>' +
       '<span class="q27-row-sub">' + esc(sub) + (price ? " · " + fmtPrice(price) : "") + '</span>' +
-      (isBnb ? "" : '<span class="q27-row-sub q27-row-contract">' + esc(short(TOKENS[sym].address)) + "</span>") + '</span>' +
       '<span class="q27-row-right"><span class="q27-row-bal">' + (!addr ? "—" : bal == null ? (state.loading ? "…" : "—") : fmtAmount(bal, isBnb ? 6 : 4)) + '</span>' +
       '<span class="q27-row-usd">' + esc(val) + '</span></span>' +
       '<span class="q27-chev" aria-hidden="true">&#8250;</span></button>';

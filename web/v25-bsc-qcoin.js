@@ -273,7 +273,7 @@
     return '<div class="card bscq-card" id="bscqCard_' + kind + '" data-bscq-card="' + kind + '">' +
       '<div class="bscq-head"><div class="bscq-title"><div class="bscq-logo" aria-hidden="true">Q</div><div>' +
       '<h2>QCOIN (BNB Smart Chain)</h2>' +
-      '<div class="bscq-badges"><span class="bscq-badge">&#9679; Mainnet &middot; Real</span><span class="bscq-badge">BEP-20</span><span class="bscq-badge ro">&#128065; Read-only</span></div>' +
+      '<div class="bscq-badges"><span class="bscq-badge">Real BSC token &middot; Read-only</span></div>' +
       '</div></div><div style="display:flex;gap:6px;align-items:center">' +
       '<span class="bscq-status loading" data-bscq="status">Loading&hellip;</span>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-bscq="refresh" title="Refresh">&#8635;</button></div></div>' +
@@ -293,7 +293,7 @@
       '<button type="button" class="btn btn-ghost btn-sm" data-bscq="copy">&#128203; Copy contract</button>' +
       '</div>' +
       '<div class="bscq-msg" data-bscq="msg"></div>' +
-      '<div class="bscq-foot">Contract: <code>' + QCOIN + '</code> &middot; Pair: QCOIN/USDT on PancakeSwap v2. Pull down to refresh. This card only reads public blockchain data; it never asks for a seed phrase or private key.</div>' +
+      '<div class="bscq-foot">Reads public blockchain data only. Never share your private key.</div>' +
       '</div>';
   }
 
@@ -308,7 +308,7 @@
         '<button type="button" class="btn btn-ghost btn-sm" data-bscq="edit">Change</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-bscq="remove">Remove</button></div>';
     } else {
-      area.innerHTML = '<div class="label" style="font-size:12px">Add your BNB Smart Chain address to see its real QCOIN balance (for example from MetaMask or Trust Wallet). Only the public address is saved on this device.</div>' +
+      area.innerHTML = '<div class="label" style="font-size:12px">Enter your public BSC address to see your QCOIN, QCN and QMEME balances.</div>' +
         '<div class="bscq-form"><input type="text" autocomplete="off" spellcheck="false" placeholder="0x&hellip; BSC address" data-bscq="input" value="' + esc(watchAddr) + '" />' +
         '<button type="button" class="btn btn-primary btn-sm" data-bscq="save">Save address</button>' +
         (watchAddr ? '<button type="button" class="btn btn-ghost btn-sm" data-bscq="cancel">Cancel</button>' : "") + '</div>' +
@@ -424,15 +424,19 @@
     if (walletTab) {
       var holder = document.createElement("div");
       holder.innerHTML = cardHtml("wallet");
-      walletTab.insertBefore(holder.firstElementChild, walletTab.firstElementChild);
       var summary = walletTab.querySelector(".wallet-summary");
+      if (summary && summary.parentNode === walletTab) {
+        walletTab.insertBefore(holder.firstElementChild, summary.nextSibling);
+      } else {
+        walletTab.insertBefore(holder.firstElementChild, walletTab.firstElementChild);
+      }
       if (summary) {
         var badges = summary.querySelector(".wallet-top > div > div");
         if (badges && !badges.querySelector(".bscq-testnet-badge")) {
           var s = document.createElement("span");
           s.className = "badge badge-purple bscq-testnet-badge";
           s.textContent = "QChain Testnet · qcn1 wallet";
-          badges.appendChild(s);
+          // Do not add technical badges to the main wallet screen.
         }
       }
     }

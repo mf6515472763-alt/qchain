@@ -1122,3 +1122,255 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .v24-transfer-grid { grid-template-columns: 1fr; }
   .v24-tpl-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ==================== v2.8.4: MOBILE-FIRST WALLET MINING CTA & CLEAN NAVIGATION ==================== */
+.wallet-mine-cta {
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.14), rgba(124, 77, 255, 0.16));
+  border: 1px solid rgba(0, 229, 255, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wallet-mine-cta-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wallet-mine-cta-title {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--text);
+}
+.wallet-mine-cta-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.btn-wallet-mine {
+  flex: 1 1 200px;
+  padding: 12px 16px;
+  font-size: 14.5px;
+  font-weight: 800;
+  justify-content: center;
+  box-shadow: 0 6px 20px rgba(0, 229, 255, 0.28);
+}
+
+@media (max-width: 820px) {
+  .topbar { padding: 8px 10px; gap: 6px; flex-wrap: nowrap; }
+  .brand { gap: 7px; flex-shrink: 0; min-width: auto; }
+  .brand-logo { width: 28px; height: 28px; font-size: 15px; border-radius: 8px; flex-shrink: 0; }
+  .brand-sub { display: none; }
+  .brand-name { font-size: 13.5px; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+  .brand-name .symbol { font-size: 10.5px; }
+  .topbar-actions { gap: 4px; margin-left: auto; flex-shrink: 1; min-width: 0; justify-content: flex-end; }
+  #btnNetworkSwitch { display: none; }
+  #btnAccountPill { padding: 4px 7px; font-size: 10.5px; white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+  #connPill { padding: 4px 7px; font-size: 10.5px; white-space: nowrap; flex-shrink: 0; }
+  #btnOpenSettings { width: 30px; height: 30px; font-size: 14px; flex-shrink: 0; }
+  .kyc-banner { padding: 10px 12px; font-size: 12px; margin-bottom: 10px; }
+  .wallet-summary { padding: 14px; }
+  .balance-value { font-size: 30px; }
+  .wallet-mine-cta { margin-top: 12px; padding: 12px; }
+  .bottom-nav { display: flex !important; flex-wrap: nowrap; overflow-x: auto; gap: 0; padding: 4px 2px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .bnav-btn { flex: 0 0 20%; min-width: 68px; padding: 6px 2px; font-size: 11px; }
+}
+
+/* ==================== v2.9.0: CLEAN 5-TAB MOBILE WALLET & NEW FEATURES ==================== */
+.missions-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.missions-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00e5ff, #7c4dff);
+  transition: width 0.3s ease;
+}
+.missions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mission-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.mission-row.mission-done {
+  border-color: rgba(0, 229, 255, 0.35);
+  background: rgba(0, 229, 255, 0.06);
+}
+.mission-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mission-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.mission-title {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.mission-right {
+  flex-shrink: 0;
+}
+.tx-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tx-filter-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tx-filter-chip.active {
+  background: rgba(0, 229, 255, 0.2);
+  border-color: rgba(0, 229, 255, 0.6);
+  color: #00e5ff;
+}
+.tx-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tx-search-row input {
+  flex: 1;
+  min-width: 0;
+}
+.stake-calc-box {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid rgba(0, 229, 255, 0.2);
+}
+.stake-calc-item strong {
+  display: block;
+  font-size: 13.5px;
+  margin-top: 2px;
+}
+@media (max-width: 820px) {
+  .bottom-nav {
+    display: grid !important;
+    grid-template-columns: repeat(5, 1fr) !important;
+    overflow-x: hidden !important;
+    padding: 4px 2px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .bnav-btn {
+    min-width: 0 !important;
+    width: 100%;
+    padding: 6px 2px;
+  }
+  .stake-calc-box {
+    grid-template-columns: 1fr;
+  }
+  }
+
+/* ==================== v2.9.1: clean main wallet ==================== */
+.wallet-balance-label { color: var(--muted, #a9b4c8); font-size: 13px; font-weight: 600; }
+.wallet-summary > .wallet-top { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.wallet-summary .wallet-balance-row { margin-top: 4px; }
+.wallet-summary .wallet-meta { margin-top: 4px; font-size: 12px; }
+.wallet-mine-cta { width: 100%; box-sizing: border-box; margin-top: 0 !important; }
+.wallet-mine-cta-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wallet-mine-cta-actions .btn-wallet-mine { grid-column: 1 / -1; width: 100%; }
+.btn-wallet-mine, #btnClaimMine { white-space: nowrap; }
+.wallet-mine-cta-actions .btn-ghost { width: 100%; justify-content: center; }
+.bscq-testnet-badge { display: none !important; }
+
+@media (max-width: 820px) {
+  .topbar {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    flex-wrap: nowrap !important;
+  }
+  .brand { flex: 0 0 auto; min-width: 0; gap: 7px; }
+  .brand-name { font-size: 15px; gap: 0; }
+  .brand-name .symbol, .brand-extra { display: none; }
+  .topbar-actions {
+    display: flex !important;
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 6px;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  #btnAccountPill {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+    padding: 5px 8px;
+    font-size: 12px;
+    line-height: 16px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #accountPillText { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #connPill {
+    display: inline-flex !important;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #connText { font-size: 0 !important; line-height: 16px; }
+  #connPill.pill-live #connText::after { content: "Online"; font-size: 11px; }
+  #connPill.pill-local #connText::after { content: "Local"; font-size: 11px; }
+  #connPill.pill-connecting #connText::after { content: "Connecting…"; font-size: 11px; }
+  #btnOpenSettings { width: 32px; height: 32px; flex: 0 0 32px; padding: 0; }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .ref-panel, .card { min-width: 0; box-sizing: border-box; }
+  .referral-card .grid-2 { margin: 0 !important; }
+  .referral-card { padding: 12px; }
+  .ref-panel + .ref-panel { margin-top: 12px; }
+  .ref-code-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ref-apply-row { display: flex; gap: 8px; align-items: center; }
+  .ref-apply-row input { min-width: 0; flex: 1; width: 100%; }
+  #btnApplyRef { white-space: nowrap; flex: 0 0 auto; }
+  .stake-form-bar { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .stake-form-bar > .field { flex: auto !important; width: 100%; min-width: 0; }
+  .stake-form-bar > .quick-amounts, #btnStakeNow { align-self: stretch !important; width: 100%; }
+  .stake-calc-box { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .stake-calc-item { min-width: 0; }
+  .stake-calc-item .label { font-size: 10.5px; display: block; }
+  .stake-calc-item strong { font-size: 11.5px; overflow-wrap: anywhere; }
+  .card-head { flex-wrap: wrap; gap: 8px; }
+  .qtm-halving-grid { grid-template-columns: repeat(3, minmax(0,1fr)) !important; }
+}
+
+@media (max-width: 820px) {
+  .card-head { flex-wrap: nowrap; align-items: flex-start; }
+  .card-head > div:first-child { flex: 1 1 auto; min-width: 0; }
+  .card-head > button { flex: 0 0 auto; }
+  #tab-stake .kpi-card strong { font-size: 16px; overflow-wrap: anywhere; }
+}

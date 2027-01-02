@@ -351,6 +351,7 @@
     "flexible-7d": { id: "flexible-7d", name: "Flexible / 7-Day", lockDays: 7, apy: 12, minStakeQcn: 1 },
     "quantum-30d": { id: "quantum-30d", name: "30-Day Yield", lockDays: 30, apy: 24, minStakeQcn: 5 },
     "quantum-90d": { id: "quantum-90d", name: "90-Day Quantum Lock", lockDays: 90, apy: 42, minStakeQcn: 10 },
+    "quantum-180d": { id: "quantum-180d", name: "180-Day Quantum Vault", lockDays: 180, apy: 55, minStakeQcn: 25 },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -380,6 +381,11 @@
   }
 
   async function apiFetch(path, opts = {}) {
+    // Local-only accounts do not send wallet or account data to the QChain server.
+    if (authToken && authToken.startsWith("local_")) {
+      const allowed = ["/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/reset-password"];
+      if (!allowed.includes(path)) throw new Error("OFFLINE_LOCAL_MODE");
+    }
     const base = apiBase();
     if (base === null) throw new Error("OFFLINE_LOCAL_MODE");
     const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
@@ -439,12 +445,16 @@
       setConnBadge("local", "Local Mode");
       return false;
     }
-    if (!silent) setConnBadge("connecting", "Waking Node...");
+    if (!silent && !(localMode && authToken && authToken.startsWith("local_"))) setConnBadge("connecting", "Waking Node...");
     for (let i = 0; i < maxAttempts; i++) {
       try {
         const h = await apiFetch("/api/health", { timeoutMs: 15000, retries: 0 });
         if (h && h.ok) {
-          setConnBadge("live", "Live L1 Node");
+          if (localMode && authToken && authToken.startsWith("local_")) {
+            setConnBadge("local", "Local Mode");
+          } else {
+            setConnBadge("live", "Live L1 Node");
+          }
           return true;
         }
       } catch {
@@ -848,6 +858,10 @@
   function setConnBadge(modeOrIsLocal, label) {
     let mode = modeOrIsLocal;
     if (typeof modeOrIsLocal === "boolean") mode = modeOrIsLocal ? "local" : "live";
+    if (authToken && authToken.startsWith("local_")) {
+      mode = "local";
+      label = "Local Mode";
+    }
     const isLocal = mode === "local";
     localMode = isLocal;
     const pillClass = mode === "connecting" ? "pill pill-connecting" : isLocal ? "pill pill-local" : "pill pill-live";
@@ -936,8 +950,10 @@
 
   function renderWalletStats(acct, txs) {
     $("walletBalance").textContent = fmtNum(acct.balanceQcn, 4);
-    $("walletNonce").textContent = String(acct.nonce || 0);
-    $("walletTxCount").textContent = String(acct.txCount || txs.length || 0);
+    if (window.QChainV29 && window.QChainV29.onWalletTxs && wallet) {
+      window.QChainV29.onWalletTxs(wallet.address, txs || []);
+      return;
+    }
     const list = $("walletHistoryList");
     if (!txs.length) {
       list.innerHTML = '<div class="empty-state">No transactions yet. Claim Daily Mining or Testnet Faucet to start!</div>';
@@ -1070,19 +1086,31 @@
       secs = Math.max(0, Math.ceil((miningStatus.nextClaimAt - now) / 1000));
       if (secs === 0) miningStatus.canClaim = true;
     }
+    const wBtn = $("btnWalletClaimMine");
+    const wMeta = $("walletMineMeta");
     if (miningStatus.canClaim) {
       $("mineRingLabel").textContent = "READY TO MINE";
       $("mineCountdown").textContent = "CLAIM NOW";
       $("mineRingProgress").style.strokeDashoffset = "0";
       btn.disabled = false;
-      btn.textContent = `⛏ Claim +${fmtNum(miningStatus.nextRewardQcn, 2)} QTM Daily Reward`;
+      btn.textContent = `⛏ Mine +${fmtNum(miningStatus.nextRewardQcn, 2)} QTM`;
+      if (wBtn) {
+        wBtn.disabled = false;
+        wBtn.textContent = `⛏ Mine +${fmtNum(miningStatus.nextRewardQcn, 2)} QTM`;
+      }
+      if (wMeta) wMeta.textContent = `Ready · Day ${miningStatus.streak || 0} Streak`;
     } else {
       $("mineRingLabel").textContent = "NEXT CLAIM IN";
       $("mineCountdown").textContent = fmtHMS(secs);
       const frac = 1 - Math.min(1, secs / 86400);
       $("mineRingProgress").style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - frac));
       btn.disabled = true;
-      btn.textContent = `⏳ Mining Active · Next Reward in ${fmtHMS(secs)}`;
+      btn.textContent = `⏳ Next in ${fmtHMS(secs)}`;
+      if (wBtn) {
+        wBtn.disabled = true;
+        wBtn.textContent = `⏳ Next in ${fmtHMS(secs)}`;
+      }
+      if (wMeta) wMeta.textContent = `Mined · Day ${miningStatus.streak || 1} Streak`;
     }
   }
 
@@ -1144,10 +1172,28 @@
   }
 
   function renderStakePools(pools) {
+    const ids = new Set((pools || []).map((p) => p.id));
     pools.forEach((p) => {
       const el = document.querySelector(`[data-tvl="${p.id}"]`);
       if (el) el.textContent = `${fmtNum(p.totalStakedQcn, 2)} QTM`;
     });
+    const card180 = document.querySelector('#stakePoolsGrid .pool-card[data-pool="quantum-180d"]');
+    if (card180) {
+      const tvl180 = card180.querySelector('[data-tvl="quantum-180d"]');
+      if (!localMode && ids.size > 0 && !ids.has("quantum-180d")) {
+        card180.dataset.serverUnsupported = "1";
+        card180.style.display = "none";
+        if (selectedPoolId === "quantum-180d") {
+          selectedPoolId = "flexible-7d";
+          document.querySelectorAll(".pool-card").forEach((c) => c.classList.toggle("selected", c.dataset.pool === selectedPoolId));
+          $("selectedPoolLabel").textContent = "Flexible / 7-Day (12% APY)";
+        }
+      } else {
+        delete card180.dataset.serverUnsupported;
+        card180.style.display = "";
+      }
+    }
+    if (window.QChainV29 && window.QChainV29.updateStakingCalculator) window.QChainV29.updateStakingCalculator();
   }
 
   function tickStakeRewardsUI() {
@@ -1232,7 +1278,7 @@
 
   // ==================== QUANTUM SWAP / DEX ====================
   async function refreshSwap() {
-    if (!wallet) return;
+    if (!wallet || !$("swapForm")) return;
     try {
       const [poolsRes, balRes] = await Promise.all([
         apiFetch("/api/swap/pools"),
@@ -1326,6 +1372,7 @@
 
   // ==================== EXPLORER ====================
   async function refreshExplorer() {
+    if (!$("explorerBlocksList")) return;
     try {
       const [stats, blocks, txs] = await Promise.all([
         apiFetch("/api/stats"),
@@ -1388,9 +1435,15 @@
   }
 
   // ==================== TABS & EVENTS ====================
+  const V2_HUB_TABS = new Set(["defi", "rwa", "proton", "ai", "quantum", "bridge", "launchpad", "vault", "zkstudio", "assets"]);
   function switchTab(tab) {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + tab));
     document.querySelectorAll(".tab-btn, .bnav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    document.querySelectorAll(".v2-jump-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    const hub = $("v2HubBar");
+    if (hub) hub.classList.toggle("hidden", !V2_HUB_TABS.has(tab));
+    if (tab === "mine" || tab === "wallet") refreshMining();
+    if (tab === "shop" && window.QChainV28Hub && window.QChainV28Hub.renderShop) window.QChainV28Hub.renderShop();
     if (tab === "stake") refreshStaking();
     if (tab === "swap") refreshSwap();
   }
@@ -1399,40 +1452,52 @@
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
-  // Mining claim
-  $("btnClaimMine").addEventListener("click", async () => {
+  // Shared mining claim handler used by both Wallet screen button and Mine tab button
+  async function handleClaimMining() {
     if (!wallet) return;
     $("btnClaimMine").disabled = true;
-    setStatus("mineStatusMsg", "Signing & finalizing on-chain ML-DSA-65 mining reward...", true);
+    if ($("btnWalletClaimMine")) $("btnWalletClaimMine").disabled = true;
+    setStatus("mineStatusMsg", "Claiming daily QTM mining reward...", true);
+    if ($("walletMineStatusMsg")) setStatus("walletMineStatusMsg", "Signing & finalizing daily QTM mining reward...", true);
     try {
       let res;
       if (localMode) res = localClaimMining(wallet.address);
       else {
         try {
           const proof = await window.QChainSigner.signAction(wallet.privateKeyHex, (ts, nonce) => `mine-claim|${wallet.address}|${ts}|${nonce}`);
-        res = await apiFetch("/api/mine/claim", { method: "POST", body: JSON.stringify({ address: wallet.address, publicKeyHex: proof.publicKeyHex, timestamp: proof.timestamp, actionNonce: proof.actionNonce, signatureHex: proof.signatureHex }) });
+          res = await apiFetch("/api/mine/claim", { method: "POST", body: JSON.stringify({ address: wallet.address, publicKeyHex: proof.publicKeyHex, timestamp: proof.timestamp, actionNonce: proof.actionNonce, signatureHex: proof.signatureHex }) });
         } catch (e) {
           if (e.message === "OFFLINE_LOCAL_MODE") res = localClaimMining(wallet.address);
           else throw e;
         }
       }
-      setStatus("mineStatusMsg", `✓ Mined +${fmtNum(res.transaction.amountQcn, 2)} QTM! Tx ${shortAddr(res.transaction.hash)}`, true);
+      if (window.QChainV29) window.QChainV29.recordMission("mine", wallet.address);
+      const okMsg = `✓ Mined +${fmtNum(res.transaction.amountQcn, 2)} QTM! Tx ${shortAddr(res.transaction.hash)}`;
+      setStatus("mineStatusMsg", okMsg, true);
+      if ($("walletMineStatusMsg")) setStatus("walletMineStatusMsg", okMsg, true);
       await refreshAll();
     } catch (e) {
       setStatus("mineStatusMsg", e.message, false);
+      if ($("walletMineStatusMsg")) setStatus("walletMineStatusMsg", e.message, false);
       updateMiningCountdownUI();
     }
-  });
+  }
+
+  $("btnClaimMine").addEventListener("click", handleClaimMining);
+  if ($("btnWalletClaimMine")) $("btnWalletClaimMine").addEventListener("click", handleClaimMining);
+  if ($("btnWalletOpenMine")) $("btnWalletOpenMine").addEventListener("click", () => switchTab("mine"));
 
   // Referrals
   $("btnCopyRefCode").addEventListener("click", async () => {
     const code = $("refMyCode").textContent;
     await navigator.clipboard.writeText(code).catch(() => {});
+    if (window.QChainV29) window.QChainV29.recordMission("refer", wallet && wallet.address);
     $("btnCopyRefCode").textContent = "✓ Copied!";
     setTimeout(() => ($("btnCopyRefCode").textContent = "📋 Copy"), 1500);
   });
 
   $("btnShareRefLink").addEventListener("click", async () => {
+    if (window.QChainV29) window.QChainV29.recordMission("refer", wallet && wallet.address);
     const code = $("refMyCode").textContent;
     const msg = `Join me on Quantum Coin (QTM) / QChain! Use my referral code ${code} for +5 QTM instant bonus & daily mobile mining: https://qchain-node.onrender.com/?ref=${code}`;
     if (navigator.share) {
@@ -1480,8 +1545,10 @@
       if (v === "max") {
         const max = Math.max(0, (account.balanceQcn || 0) - 0.001);
         $("stakeAmountInput").value = max > 0 ? max.toFixed(2) : "";
+        if (window.QChainV29) window.QChainV29.updateStakingCalculator();
       } else {
         $("stakeAmountInput").value = v;
+        if (window.QChainV29) window.QChainV29.updateStakingCalculator();
       }
     });
   });
@@ -1490,7 +1557,7 @@
     ev.preventDefault();
     if (!wallet) return;
     const amt = parseFloat($("stakeAmountInput").value);
-    setStatus("stakeStatusMsg", "Signing ML-DSA-65 stake transaction...", true);
+    setStatus("stakeStatusMsg", "Submitting stake...", true);
     try {
       let r;
       if (localMode) r = localStakeCreate(wallet.address, selectedPoolId, amt);
@@ -1510,6 +1577,7 @@
         });
         r = await apiFetch("/api/stake/create", { method: "POST", body: JSON.stringify({ poolId: selectedPoolId, amountQcn: amt, signedTx }) });
       }
+      if (window.QChainV29) window.QChainV29.recordMission("yield", wallet.address);
       setStatus("stakeStatusMsg", `✓ Staked ${fmtNum(amt, 2)} QTM in ${r.position.poolName} (${r.position.apy}% APY)!`, true);
       $("stakeAmountInput").value = "";
       await refreshAll();
@@ -1520,7 +1588,8 @@
 
   $("btnRefreshStake").addEventListener("click", refreshStaking);
 
-  // Swap DEX
+  // Swap DEX (optional — removed from v2.9.0 simplified mobile UI)
+  if ($("swapForm")) {
   $("swapFromToken").addEventListener("change", () => {
     if ($("swapFromToken").value === $("swapToToken").value) {
       $("swapToToken").value = $("swapFromToken").value === "QCN" ? "USDT" : "QCN";
@@ -1606,7 +1675,8 @@
     }
   });
 
-  $("btnRefreshSwap").addEventListener("click", refreshSwap);
+  if ($("btnRefreshSwap")) $("btnRefreshSwap").addEventListener("click", refreshSwap);
+  }
 
   // Wallet Faucet & Send
   $("btnFaucet").addEventListener("click", async () => {
@@ -1649,6 +1719,7 @@
           body: JSON.stringify({ signedTx }),
         });
       }
+      if (window.QChainV29) window.QChainV29.recordMission("tx", wallet.address);
       setStatus("sendStatusMsg", `✓ Sent ${fmtNum(amountQcn, 4)} QTM! Tx ${shortAddr(res.transaction.hash)} finalized in Block #${res.transaction.blockHeight}`, true);
       $("sendAmount").value = "";
       $("sendMemo").value = "";
@@ -1764,7 +1835,7 @@
     $("settingsModal").classList.remove("hidden");
   };
   $("btnOpenSettings").addEventListener("click", openSettings);
-  $("btnBannerConnect").addEventListener("click", openSettings);
+  if ($("btnBannerConnect")) $("btnBannerConnect").addEventListener("click", openSettings);
   $("btnCloseSettings").addEventListener("click", () => $("settingsModal").classList.add("hidden"));
   $("btnSaveNodeUrl").addEventListener("click", async () => {
     const url = $("nodeUrlInput").value.trim().replace(/\/+$/, "");
@@ -2001,50 +2072,22 @@
     const topBanner = $("kycTopBanner");
 
     if (!authUser) {
-      pill.textContent = "Sign In";
-      boundBadge.classList.add("hidden");
-      wKycBadge.classList.add("hidden");
-      topBanner.classList.add("hidden");
-      $("btnNewWallet").classList.remove("hidden");
-      $("btnImportWallet").classList.remove("hidden");
+      if (pill) pill.textContent = "Sign In";
+      if (boundBadge) boundBadge.classList.add("hidden");
+      if (wKycBadge) wKycBadge.classList.add("hidden");
+      if (topBanner) topBanner.classList.add("hidden");
+      if ($("btnNewWallet")) $("btnNewWallet").classList.remove("hidden");
+      if ($("btnImportWallet")) $("btnImportWallet").classList.remove("hidden");
       return;
     }
 
     const firstName = (authUser.fullName || authUser.email || "Account").split(" ")[0];
-    const kyc = (kycStatus && kycStatus.status) || authUser.kycStatus || "unverified";
-    const kycIcon = kyc === "verified" ? "✓" : kyc === "pending" ? "⏳" : "!";
-    pill.textContent = firstName + " · KYC " + kycIcon;
+    if (pill) pill.textContent = firstName;
 
     // 1-Wallet lock in Wallet tab
-    boundBadge.classList.remove("hidden");
-    $("btnNewWallet").classList.add("hidden");
-    $("btnImportWallet").classList.add("hidden");
-
-    // Wallet KYC badge
-    wKycBadge.classList.remove("hidden");
-    if (kyc === "verified") {
-      wKycBadge.textContent = "✓ KYC Verified · Full Privileges";
-      wKycBadge.className = "badge badge-green";
-      topBanner.classList.add("hidden");
-    } else if (kyc === "pending") {
-      wKycBadge.textContent = "⏳ KYC Pending Review";
-      wKycBadge.className = "badge badge-gold";
-      topBanner.className = "banner kyc-banner";
-      $("kycTopBannerText").innerHTML = "<strong>KYC Pending Review:</strong> Your ID &amp; selfie are queued for admin approval. You can still mine &amp; explore on testnet.";
-      $("btnBannerOpenKyc").textContent = "View Status →";
-    } else if (kyc === "rejected") {
-      wKycBadge.textContent = "✕ KYC Rejected";
-      wKycBadge.className = "badge badge-red";
-      topBanner.className = "banner kyc-banner";
-      $("kycTopBannerText").innerHTML = "<strong>KYC Rejected:</strong> " + escapeHtml((kycStatus && kycStatus.rejectionReason) || "Please resubmit clear photos.");
-      $("btnBannerOpenKyc").textContent = "Resubmit KYC →";
-    } else {
-      wKycBadge.textContent = "KYC: Unverified";
-      wKycBadge.className = "badge badge-gold";
-      topBanner.className = "banner kyc-banner";
-      $("kycTopBannerText").innerHTML = "<strong>Complete KYC Verification:</strong> Verify your identity to unlock the Verified Badge &amp; full transfer, mining &amp; staking privileges.";
-      $("btnBannerOpenKyc").textContent = "Verify Now →";
-    }
+    if (boundBadge) boundBadge.classList.remove("hidden");
+    if ($("btnNewWallet")) $("btnNewWallet").classList.add("hidden");
+    if ($("btnImportWallet")) $("btnImportWallet").classList.add("hidden");
 
     // Security & Profile fields
     $("profFullName").value = authUser.fullName || "";
@@ -2054,7 +2097,11 @@
     $("profDob").value = authUser.dateOfBirth || "";
     $("secBoundAddr").textContent = authUser.walletAddress || (wallet && wallet.address) || "—";
 
-    if (authUser.emailVerified) {
+    if (authToken && authToken.startsWith("local_")) {
+      $("secVerifyBadge").textContent = "Saved on this device";
+      $("secVerifyBadge").className = "badge badge-cyan";
+      $("secUnverifiedBar").classList.add("hidden");
+    } else if (authUser.emailVerified) {
       $("secVerifyBadge").textContent = "✓ Email & Phone Verified";
       $("secVerifyBadge").className = "badge badge-green";
       $("secUnverifiedBar").classList.add("hidden");
@@ -2065,13 +2112,14 @@
     }
 
     // Prefill KYC form if blank
-    if (!$("kycLegalName").value) $("kycLegalName").value = authUser.fullName || "";
-    if (!$("kycCountry").value) $("kycCountry").value = authUser.country || "";
+    if ($("kycLegalName") && !$("kycLegalName").value) $("kycLegalName").value = authUser.fullName || "";
+    if ($("kycCountry") && !$("kycCountry").value) $("kycCountry").value = authUser.country || "";
 
     renderKycStatusUI();
   }
 
   function renderKycStatusUI() {
+    if (!$("kycStatusBadge")) return;
     const st = (kycStatus && kycStatus.status) || (authUser && authUser.kycStatus) || "unverified";
     const badge = $("kycStatusBadge");
     const title = $("kycStatusTitle");
@@ -2213,7 +2261,7 @@
     if (authUser) switchTab("security");
     else showAuthGate("login");
   });
-  $("btnBannerOpenKyc").addEventListener("click", () => switchTab("kyc"));
+  if ($("btnBannerOpenKyc")) $("btnBannerOpenKyc").addEventListener("click", () => switchTab("security"));
 
   // Helper: unlock local device private key from vault or local wallet storage
   async function unlockLocalDeviceWallet(vaultEntry, password, expectedAddress) {
@@ -2606,6 +2654,8 @@
       renderAuthUI();
       $("verifyCodeInput").value = "";
       hideAuthGate();
+      renderWalletIdentity();
+      await refreshAll();
       setStatus("profileStatusMsg", "✓ Email & phone verified!", true);
     } catch (err) {
       setStatus("verifyStatusMsg", err.message, false);
@@ -2623,7 +2673,11 @@
     }
   });
 
-  $("btnSkipVerify").addEventListener("click", () => hideAuthGate());
+  $("btnSkipVerify").addEventListener("click", async () => {
+    hideAuthGate();
+    renderWalletIdentity();
+    await refreshAll();
+  });
 
   $("btnSecOpenVerify").addEventListener("click", async () => {
     showAuthGate("verify");
@@ -2638,15 +2692,23 @@
     e.preventDefault();
     setStatus("profileStatusMsg", "Saving profile...", true);
     try {
-      const res = await apiFetch("/api/auth/profile", {
-        method: "PUT",
-        body: JSON.stringify({
-          fullName: $("profFullName").value.trim(),
-          phone: $("profPhone").value.trim(),
-          country: $("profCountry").value.trim(),
-          dateOfBirth: $("profDob").value,
-        }),
-      });
+      const profile = {
+        fullName: $("profFullName").value.trim(),
+        phone: $("profPhone").value.trim(),
+        country: $("profCountry").value.trim(),
+        dateOfBirth: $("profDob").value,
+      };
+      let res;
+      if (authToken && authToken.startsWith("local_")) {
+        const vault = loadAccountVault();
+        const idx = vault.findIndex((v) => v.email === normalizeIdentifier(authUser.email));
+        if (idx < 0) throw new Error("Local account not found. Please sign in again.");
+        vault[idx] = { ...vault[idx], ...profile, updatedAt: Date.now() };
+        localStorage.setItem(LS_ACCOUNT_VAULT, JSON.stringify(vault));
+        res = { user: { ...authUser, ...profile } };
+      } else {
+        res = await apiFetch("/api/auth/profile", { method: "PUT", body: JSON.stringify(profile) });
+      }
       authUser = res.user;
       localStorage.setItem(LS_AUTH_USER, JSON.stringify(authUser));
       renderAuthUI();
@@ -2690,8 +2752,19 @@
     }
   });
 
-  $("btnDownloadBackup").addEventListener("click", () => {
+  $("btnDownloadBackup").addEventListener("click", async () => {
     if (!lastExportedBackupJson) return;
+    if (window.QChainV29 && window.QChainV29.nativeFiles()) {
+      try {
+        const saved = await window.QChainV29.saveNativeFile(
+          "qchain-wallet-backup-" + (wallet ? wallet.address.slice(0, 12) : "key") + ".json",
+          "application/json", lastExportedBackupJson);
+        setStatus("exportKeyStatus", saved ? "✓ Backup saved." : "Backup save cancelled.", saved);
+      } catch (e) {
+        setStatus("exportKeyStatus", e.message || "Could not save backup.", false);
+      }
+      return;
+    }
     const blob = new Blob([lastExportedBackupJson], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -2711,6 +2784,20 @@
     }
     setStatus("cpStatusMsg", "Updating password & re-encrypting wallet key...", true);
     try {
+      if (authToken && authToken.startsWith("local_")) {
+        if (np.length < 8) throw new Error("New password must be at least 8 characters.");
+        const entry = findVaultAccount(authUser.email);
+        if (!await verifyVaultPassword(entry, $("cpCurrent").value)) throw new Error("Current password is incorrect.");
+        if (!wallet || !wallet.privateKeyHex) throw new Error("Unlock your wallet first.");
+        await saveVaultAccount(authUser, wallet, np);
+        const saved = findVaultAccount(authUser.email);
+        if (!await verifyVaultPassword(saved, np)) throw new Error("Could not save the new password on this device.");
+        $("cpCurrent").value = "";
+        $("cpNew").value = "";
+        $("cpConfirm").value = "";
+        setStatus("cpStatusMsg", "✓ Password updated on this device.", true);
+        return;
+      }
       const res = await apiFetch("/api/auth/change-password", {
         method: "POST",
         body: JSON.stringify({ currentPassword: $("cpCurrent").value, newPassword: np }),
@@ -2728,14 +2815,121 @@
   });
 
   // Sign Out
+  // Delete Account & Local Data (Google Play Account Deletion Compliance)
+  if ($("deleteAccountForm")) {
+    $("deleteAccountForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = $("delAcctPassword").value;
+      const checked = $("delAcctConfirmCheck").checked;
+      if (!checked) {
+        setStatus("delAcctStatusMsg", "Please confirm that you have backed up your private key.", false);
+        return;
+      }
+      if (!pw) {
+        setStatus("delAcctStatusMsg", "Enter your current password to delete your account.", false);
+        return;
+      }
+      const btn = $("btnDeleteAccount");
+      btn.disabled = true;
+      btn.textContent = "Deleting...";
+      try {
+        if (!localMode && authToken) {
+          try {
+            await apiFetch("/api/auth/delete-account", {
+              method: "POST",
+              body: JSON.stringify({ password: pw }),
+            });
+          } catch (err) {
+            const msg = String((err && err.message) || err || "");
+            if (msg.includes("404") || msg.toLowerCase().includes("not found")) {
+              // Older node without /api/auth/delete-account yet: still verify local vault password if present & wipe local device data
+              if (authUser && authUser.email) {
+                const saved = findVaultAccount(authUser.email);
+                if (saved && !(await verifyVaultPassword(saved, pw))) {
+                  throw new Error("Password is incorrect");
+                }
+              }
+              await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+            } else {
+              throw err;
+            }
+          }
+        } else if (authUser && authUser.email) {
+          const saved = findVaultAccount(authUser.email);
+          if (saved && !(await verifyVaultPassword(saved, pw))) {
+            throw new Error("Password is incorrect");
+          }
+        }
+        // Remove account from on-device account vault & clear local wallet key
+        if (authUser && authUser.email) {
+          const normEmail = normalizeIdentifier(authUser.email);
+          const list = loadAccountVault().filter((a) => normalizeIdentifier(a.email) !== normEmail);
+          saveAccountVault(list);
+        }
+        if (wallet && wallet.address) {
+          try { localStorage.removeItem("qchain_local_vault_" + wallet.address.toLowerCase()); } catch {}
+        }
+        $("delAcctPassword").value = "";
+        $("delAcctConfirmCheck").checked = false;
+        clearAuthSession();
+        showAuthGate("login");
+        setStatus("loginStatusMsg", "✓ Account and on-device wallet data deleted.", true);
+      } catch (err) {
+        setStatus("delAcctStatusMsg", (err && err.message) || "Could not delete account", false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🗑 Delete Account Permanently";
+      }
+    });
+  }
+
+  // Android Hardware / Gesture Back Button Handler
+  window.QChainHandleBack = function () {
+    const q27 = document.getElementById("q27Overlay");
+    if (q27 && !q27.classList.contains("hidden")) {
+      const closeBtn = q27.querySelector("[data-q27-close], .q27-close, button");
+      if (closeBtn) closeBtn.click(); else q27.classList.add("hidden");
+      return true;
+    }
+    const q26 = document.getElementById("q26Sheet");
+    if (q26 && !q26.classList.contains("hidden")) {
+      const closeBtn = q26.querySelector("[data-q26-close], .q26-close");
+      if (closeBtn) closeBtn.click(); else q26.classList.add("hidden");
+      return true;
+    }
+    for (const id of ["settingsModal", "keyModal", "onlineSyncConsentModal"]) {
+      const m = $(id);
+      if (m && !m.classList.contains("hidden")) {
+        m.classList.add("hidden");
+        return true;
+      }
+    }
+    const authGate = $("authGate");
+    if (authGate && !authGate.classList.contains("hidden")) {
+      const resetCard = $("authResetCard");
+      const verifyCard = $("authVerifyCard");
+      if ((resetCard && !resetCard.classList.contains("hidden")) || (verifyCard && !verifyCard.classList.contains("hidden"))) {
+        showAuthGate("login");
+        return true;
+      }
+      return false;
+    }
+    const activeTab = document.querySelector(".tab-panel.active");
+    if (activeTab && activeTab.id && activeTab.id !== "tab-wallet") {
+      const wBtn = document.querySelector('.bnav-btn[data-tab="wallet"]');
+      if (wBtn) { wBtn.click(); return true; }
+    }
+    return false;
+  };
+
   $("btnSignOut").addEventListener("click", async () => {
     try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch {}
     clearAuthSession();
     showAuthGate("login");
   });
 
-  // KYC File Uploads
-  $("kycIdFrontFile").addEventListener("change", async (e) => {
+  // KYC File Uploads (optional — removed from v2.9.0 UI)
+  if ($("kycIdFrontFile")) $("kycIdFrontFile").addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
@@ -2748,7 +2942,7 @@
     }
   });
 
-  $("kycSelfieFile").addEventListener("change", async (e) => {
+  if ($("kycSelfieFile")) $("kycSelfieFile").addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
@@ -2761,8 +2955,8 @@
     }
   });
 
-  // KYC Submit Form
-  $("kycForm").addEventListener("submit", async (e) => {
+  // KYC Submit Form (optional)
+  if ($("kycForm")) $("kycForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const kycConsent = $("kycConsentCheck");
     if (kycConsent && !kycConsent.checked) {
@@ -2799,11 +2993,11 @@
   });
 
   // Admin KYC Review Modal
-  $("btnOpenAdminKyc").addEventListener("click", () => {
+  if ($("btnOpenAdminKyc")) $("btnOpenAdminKyc").addEventListener("click", () => {
     $("adminKycModal").classList.remove("hidden");
     setStatus("adminKycStatus", "", true);
   });
-  $("btnCloseAdminKyc").addEventListener("click", () => $("adminKycModal").classList.add("hidden"));
+  if ($("btnCloseAdminKyc")) $("btnCloseAdminKyc").addEventListener("click", () => $("adminKycModal").classList.add("hidden"));
 
   async function loadAdminKycQueue() {
     const key = $("adminKeyInput").value.trim();
@@ -2876,7 +3070,7 @@
     }
   }
 
-  $("btnLoadAdminKyc").addEventListener("click", loadAdminKycQueue);
+  if ($("btnLoadAdminKyc")) $("btnLoadAdminKyc").addEventListener("click", loadAdminKycQueue);
 
   // Expose safe core hooks for v2.8.0 QTM Hub (Shop, Network Switcher, Halving Ticker, Security Scanner)
   window.QChainCore = {
@@ -2889,6 +3083,7 @@
     getLocalShopEffects,
     computeLocalHalvingInfo,
     assessTxRiskLocal,
+    switchTab,
     refreshAll,
     refreshMining,
     refreshWallet,

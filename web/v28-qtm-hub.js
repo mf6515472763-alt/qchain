@@ -192,11 +192,12 @@
           }),
         });
       } catch (e) {
-        if (e.isHttpError && e.status !== 404 && e.status !== 502 && e.status !== 503) {
+        if (!(localStorage.getItem("qchain_auth_token_v1") || "").startsWith("local_")) {
           throw e;
         }
         localBuyShopItem(item);
       }
+      if (window.QChainV29) window.QChainV29.recordMission("yield", core.getWallet().address);
       core.setStatus("shopStatusMsg", "✓ Purchased " + item.name + " for " + item.costQtm + " QTM!", true);
       await core.refreshAll();
       await renderShop();
