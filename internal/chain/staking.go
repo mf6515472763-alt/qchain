@@ -335,3 +335,69 @@ func (n *Node) Unstake(addr, positionID string) (*StakePosition, *Transaction, *
 
 	return &cp, tx.Summary(), blk, nil
 }
+
+func (n *Node) CreateStakeSigned(tx *Transaction, poolID string, amountQCN float64) (*StakePosition, *Transaction, *Block, error) {
+	pool := n.findStakePool(poolID)
+	if pool == nil {
+		return nil, nil, nil, fmt.Errorf("unknown stake pool: %s", poolID)
+	}
+	if amountQCN < pool.MinStakeQCN {
+		return nil, nil, nil, fmt.Errorf("minimum stake for %s is %.2f QCN", pool.Name, pool.MinStakeQCN)
+	}
+	if tx == nil {
+		return nil, nil, nil, errors.New("device-signed stake transaction is required")
+	}
+	amountMicro := uint64(math.Round(amountQCN * float64(MicroQCN)))
+	if amountMicro == 0 {
+		return nil, nil, nil, errors.New("stake amount too small")
+	}
+	if tx.To != n.stakingVaultKey.Address {
+		return nil, nil, nil, errors.New("signed stake transaction must send to the staking vault address")
+	}
+	if tx.Amount != amountMicro {
+		return nil, nil, nil, errors.New("signed stake transaction amount does not match requested stake amount")
+	}
+	if tx.Fee < DefaultTxFee {
+		return nil, nil, nil, fmt.Errorf("fee too low: minimum %d microQTM", DefaultTxFee)
+	}
+
+	n.stakeMu.Lock()
+	defer n.stakeMu.Unlock()
+
+	tx.Type = "stake"
+	if err := n.SubmitTx(tx); err != nil {
+		return nil, nil, nil, err
+	}
+	blk, err := n.ProduceBlockFromMempool()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	now := n.now()
+	n.mu.Lock()
+	n.stakeSeq++
+	posID := fmt.Sprintf("stk-%d-%d", now.Unix(), n.stakeSeq)
+	pos := &StakePosition{
+		ID:          posID,
+		Address:     tx.From,
+		PoolID:      pool.ID,
+		PoolName:    pool.Name,
+		APY:         pool.APY,
+		LockDays:    pool.LockDays,
+		AmountMicro: amountMicro,
+		AmountQCN:   FormatQCN(amountMicro),
+		StartedAt:   now.UnixMilli(),
+		UnlocksAt:   now.Add(time.Duration(pool.LockDays) * 24 * time.Hour).UnixMilli(),
+		LastClaimAt: now.UnixMilli(),
+		Status:      "active",
+		StakeTxHash: tx.Hash,
+	}
+	n.stakes[posID] = pos
+	n.userStakes[tx.From] = append(n.userStakes[tx.From], posID)
+	n.totalStakedMicro += amountMicro
+	cp := *pos
+	n.mu.Unlock()
+
+	n.broadcast(Event{Type: "stake", Data: &cp})
+	return &cp, tx.Summary(), blk, nil
+}

@@ -11,17 +11,24 @@ import (
 
 const (
 	MicroQCN             uint64        = 1_000_000 // 1 QCN = 1,000,000 uQCN
-	GenesisSupply        uint64        = 1_000_000_000 * MicroQCN
+	GenesisSupply        uint64        = 10_000_000_000 * MicroQCN // 10,000,000,000 QTM (10B fixed cap)
 	DefaultTxFee         uint64        = 1_000 // 0.001 QCN
 	FaucetAmount         uint64        = 1_000 * MicroQCN
-	MiningPoolSupply     uint64        = 400_000_000 * MicroQCN // 40% of 1B QCN fixed supply
-	StakingVaultSupply   uint64        = 50_000_000 * MicroQCN  // 5% Staking Yield Reserve
-	DexVaultSupply       uint64        = 50_000_000 * MicroQCN  // 5% Quantum AMM Liquidity Reserve
+	MiningPoolSupply     uint64        = 4_000_000_000 * MicroQCN // 40% of 10B QTM fixed supply
+	StakingVaultSupply   uint64        = 500_000_000 * MicroQCN // 5% Staking Yield Reserve (part of 25% Ecosystem)
+	DexVaultSupply       uint64        = 500_000_000 * MicroQCN // 5% Quantum AMM Liquidity Reserve (part of 20% Liquidity)
 	MiningBaseReward     uint64        = 10 * MicroQCN          // 10 QCN/day base reward
 	MiningCooldown       time.Duration = 24 * time.Hour
 	MiningStreakGrace    time.Duration = 48 * time.Hour
 	MiningMaxBonusSteps  int           = 10 // +10% per consecutive day up to +100% (2.0x = 20 QCN/day)
-	ReferralWelcomeBonus uint64        = 5 * MicroQCN // +5 QCN instant welcome bonus
+	CoinName             string        = "Quantum Coin"
+	CoinSymbol           string        = "QTM"
+	HalvingIntervalDays  int           = 90
+	HalvingInterval      time.Duration = 90 * 24 * time.Hour
+	MiningGenesisUnix    int64         = 1798761600 // 2027-01-01T00:00:00Z
+	MinHalvingReward     uint64        = 156_250    // 0.15625 QTM/day floor
+	ReferralWelcomeBonus uint64        = 5 * MicroQCN  // +5 QTM instant welcome bonus for invitee
+	ReferralInviterBonus uint64        = 10 * MicroQCN // +10 QTM instant invite bonus for referrer
 	ReferralBoostPerUser float64       = 0.25         // +25% mining boost per invited friend
 	ReferralMaxBoost     float64       = 2.00         // +200% max boost (8 friends)
 	SwapFeeRate          float64       = 0.0025       // 0.25% AMM swap fee
@@ -249,6 +256,7 @@ type MinerRecord struct {
 	ClaimsCount     int     `json:"claimsCount"`
 	LastClaimAt     int64   `json:"lastClaimAt"`
 	NextClaimAt     int64   `json:"nextClaimAt"`
+	PioneerBadge    bool    `json:"pioneerBadge,omitempty"`
 }
 
 type MiningStatus struct {
@@ -268,15 +276,27 @@ type MiningStatus struct {
 	ClaimsCount            int     `json:"claimsCount"`
 	LastClaimAt            int64   `json:"lastClaimAt"`
 	NextClaimAt            int64   `json:"nextClaimAt"`
-	MiningPoolRemainingQCN float64 `json:"miningPoolRemainingQcn"`
+	MiningPoolRemainingQCN float64        `json:"miningPoolRemainingQcn"`
+	CoinSymbol             string         `json:"coinSymbol"`
+	HalvingEra             int            `json:"halvingEra"`
+	NextHalvingAt          int64          `json:"nextHalvingAt"`
+	NextHalvingInSec       int64          `json:"nextHalvingInSec"`
+	NextHalvingRateQTM     float64        `json:"nextHalvingRateQtm"`
+	ShopBoostPct           float64        `json:"shopBoostPct"`
+	ShopMultiplier         float64        `json:"shopMultiplier"`
+	HasStreakShield        bool           `json:"hasStreakShield"`
+	ActiveBoosts           []ShopPurchase `json:"activeBoosts,omitempty"`
 }
 
 type MiningLeaderboard struct {
+	CoinSymbol             string         `json:"coinSymbol"`
 	TotalMiners            int            `json:"totalMiners"`
 	ActiveToday            int            `json:"activeToday"`
 	TotalMinedQCN          float64        `json:"totalMinedQcn"`
 	MiningPoolTotalQCN     float64        `json:"miningPoolTotalQcn"`
 	MiningPoolRemainingQCN float64        `json:"miningPoolRemainingQcn"`
+	YourRank               int            `json:"yourRank"`
+	YourMinedQTM           float64        `json:"yourMinedQtm"`
 	Miners                 []*MinerRecord `json:"miners"`
 }
 
@@ -299,6 +319,7 @@ type ReferralStats struct {
 	BoostMultiplier  float64         `json:"boostMultiplier"`
 	MaxBoostPercent  float64         `json:"maxBoostPercent"`
 	WelcomeBonusQCN  float64         `json:"welcomeBonusQcn"`
+	InviterBonusQTM  float64         `json:"inviterBonusQtm"`
 	Friends          []ReferralEntry `json:"friends"`
 }
 

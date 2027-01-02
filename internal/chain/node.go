@@ -32,6 +32,7 @@ type Node struct {
 	mu           sync.RWMutex
 	benchMu       sync.Mutex
 	miningMu        sync.Mutex
+	shopMu          sync.Mutex
 	refMu           sync.Mutex
 	stakeMu         sync.Mutex
 	swapMu          sync.Mutex
@@ -59,6 +60,7 @@ type Node struct {
 	refCodeToAddr    map[string]string
 	referredBy       map[string]string
 	referrals        map[string][]ReferralEntry
+	shopPurchases    map[string][]ShopPurchase
 	stakePools       []*StakePool
 	stakes           map[string]*StakePosition
 	userStakes       map[string][]string
@@ -109,6 +111,7 @@ func NewNode() *Node {
 		refCodeToAddr: make(map[string]string, 256),
 		referredBy:    make(map[string]string, 256),
 		referrals:     make(map[string][]ReferralEntry, 256),
+		shopPurchases: make(map[string][]ShopPurchase, 256),
 		stakePools:    defaultStakePools(),
 		stakes:        make(map[string]*StakePosition, 256),
 		userStakes:    make(map[string][]string, 256),
@@ -274,6 +277,35 @@ func (n *Node) broadcast(ev Event) {
 
 func (n *Node) FaucetAddress() string {
 	return n.faucetKey.Address
+}
+
+func (n *Node) StakingVaultAddress() string {
+	return n.stakingVaultKey.Address
+}
+
+func (n *Node) DexVaultAddress() string {
+	return n.dexVaultKey.Address
+}
+
+func (n *Node) SendSignedTx(tx *Transaction) (*Transaction, *Block, error) {
+	if tx == nil {
+		return nil, nil, errors.New("signed transaction is required")
+	}
+	if tx.Amount == 0 {
+		return nil, nil, errors.New("amount must be greater than 0")
+	}
+	if !pq.IsValidAddress(tx.To) {
+		return nil, nil, errors.New("invalid recipient qcn1 address")
+	}
+	if tx.Fee < DefaultTxFee {
+		return nil, nil, fmt.Errorf("fee too low: minimum %d microQTM", DefaultTxFee)
+	}
+	tx.Type = "transfer"
+	if err := n.SubmitTx(tx); err != nil {
+		return nil, nil, err
+	}
+	blk, err := n.ProduceBlockFromMempool()
+	return tx.Summary(), blk, err
 }
 
 func (n *Node) GetAccount(addr string) (*Account, []*Transaction) {

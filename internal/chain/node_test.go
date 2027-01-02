@@ -277,7 +277,7 @@ func TestReferralCodeBonusAndMiningBoost(t *testing.T) {
 	carol, _ := pq.GenerateKeyPair()
 
 	code, err := node.GetReferralCode(alice.Address)
-	if err != nil || len(code) != 10 || code[:4] != "QCN-" {
+	if err != nil || len(code) != 10 || code[:4] != "QTM-" {
 		t.Fatalf("unexpected referral code: %q err=%v", code, err)
 	}
 	// Deterministic check
