@@ -3,6 +3,14 @@
  */
 (function () {
   "use strict";
+  // Display-only mapping for QChain native assets. Protocol identifiers remain compatible.
+  function nativeCoinLabel(symbol) { return symbol === "QCN" ? "QTM" : symbol; }
+  function nativePairLabel(pair) { return typeof pair === "string" ? pair.replace(/^QCN(\s*\/)/, "QTM$1") : pair; }
+  function displayNativeMemo(memo) {
+    if (typeof memo !== "string") return memo;
+    if (/^(Quantum Swap |Direct QChain |Unstake .* \(Principal \+ )/.test(memo)) return memo.replace(/\bQCN\b/g, "QTM");
+    return memo;
+  }
 
   const LS_V2_STATE = "qchain_v2_suite_state_v200";
   const LS_NODE_URL = "qchain_node_url";
@@ -25,7 +33,7 @@
 
   const POOLS_CATALOG = [
     { id: "qcoin-qusdt", pair: "QCOIN/QUSDT", tokenA: "QCOIN", tokenB: "QUSDT", apr: 42.0, tvl: 48250000, feeBadge: "0% Proton Gas" },
-    { id: "qcn-qcoin", pair: "QCN/QCOIN", tokenA: "QCN", tokenB: "QCOIN", apr: 36.0, tvl: 29400000, feeBadge: "0% Proton Gas" },
+    { id: "qcn-qcoin", pair: "QTM/QCOIN", tokenA: "QCN", tokenB: "QCOIN", apr: 36.0, tvl: 29400000, feeBadge: "0% Proton Gas" },
     { id: "qxau-qusdt", pair: "qXAU/QUSDT", tokenA: "qXAU", tokenB: "QUSDT", apr: 18.0, tvl: 34100000, feeBadge: "0% Proton Gas" },
   ];
 
@@ -183,7 +191,7 @@
       version: "2.0.0",
       telemetry: {
         finality: "0.4s",
-        protonGas: "0.00 QCN",
+        protonGas: "0.00 QTM",
         pqcStatus: "ML-DSA-65 Active",
         tvlUsd: 184620000,
         activeAiNodes: 1428,
@@ -227,7 +235,7 @@
       const { from, to, amount } = body;
       const amt = Number(amount);
       if (!amt || amt <= 0 || from === to) throw new Error("Invalid swap pair or amount");
-      if ((acct.balances[from] || 0) < amt) throw new Error("Insufficient " + from + " balance");
+      if ((acct.balances[from] || 0) < amt) throw new Error("Insufficient " + nativeCoinLabel(from) + " balance");
       const usd = amt * ASSET_PRICES[from];
       const impact = Math.min(0.45, Math.max(0.02, usd / 500000));
       const outAmt = round((usd * (1 - impact / 100)) / ASSET_PRICES[to], 6);
@@ -254,7 +262,7 @@
       pos.lpShares = round(pos.lpShares + amtUsd * 0.8, 4);
       pos.pendingQcoin = round(pos.pendingQcoin + amtUsd * 0.012, 4);
       saveLocalV2(addr, acct);
-      return { ...buildLocalOverview(acct), message: "Added $" + amtUsd.toFixed(2) + " to " + pool.pair };
+      return { ...buildLocalOverview(acct), message: "Added $" + amtUsd.toFixed(2) + " to " + nativePairLabel(pool.pair) };
     }
     if (endpoint === "/api/v2/defi/pool/harvest") {
       const pos = acct.lpPositions.find((p) => p.poolId === body.poolId);
@@ -279,7 +287,7 @@
       const { symbol, payAsset = "QUSDT", amountUsd = 100 } = body;
       const price = ASSET_PRICES[symbol];
       const payCost = round(amountUsd / ASSET_PRICES[payAsset], 6);
-      if ((acct.balances[payAsset] || 0) < payCost) throw new Error("Insufficient " + payAsset);
+      if ((acct.balances[payAsset] || 0) < payCost) throw new Error("Insufficient " + nativeCoinLabel(payAsset));
       const units = round(amountUsd / price, 6);
       acct.balances[payAsset] = round(acct.balances[payAsset] - payCost, 6);
       acct.balances[symbol] = round((acct.balances[symbol] || 0) + units, 6);
@@ -317,7 +325,7 @@
       const amt = Number(body.amount);
       const asset = body.asset || "QCOIN";
       if (!/^[a-z0-9_]{3,20}$/.test(toClean) || amt <= 0) throw new Error("Invalid recipient or amount");
-      if ((acct.balances[asset] || 0) < amt) throw new Error("Insufficient " + asset);
+      if ((acct.balances[asset] || 0) < amt) throw new Error("Insufficient " + nativeCoinLabel(asset));
       acct.balances[asset] = round(acct.balances[asset] - amt, 6);
       const receipt = {
         id: "ptx-" + randHex(4),
@@ -380,9 +388,9 @@
           const outAmt = round((amt * ASSET_PRICES[from] * 0.9995) / ASSET_PRICES[to], 6);
           acct.balances[from] = round(acct.balances[from] - amt, 6);
           acct.balances[to] = round((acct.balances[to] || 0) + outAmt, 6);
-          reply = "Executed 0-gas AMM swap: " + amt + " " + from + " → " + outAmt + " " + to + " (0.4s finality).";
+          reply = "Executed 0-gas AMM swap: " + amt + " " + nativeCoinLabel(from) + " → " + outAmt + " " + nativeCoinLabel(to) + " (0.4s finality).";
         } else {
-          reply = "Unable to execute swap (" + from + " → " + to + "). Check asset balance.";
+          reply = "Unable to execute swap (" + nativeCoinLabel(from) + " → " + nativeCoinLabel(to) + "). Check asset balance.";
         }
       } else if (lower.includes("quantum") || lower.includes("shield")) {
         reply = "Post-Quantum Status: ML-DSA-65 & ML-KEM-768 active. Vault Shield: " + (acct.quantum.vaultShield ? "ARMED" : "STANDBY") + ". Threat Resistance Score: " + acct.quantum.threatScore + "/100.";
@@ -489,7 +497,7 @@
       strip.innerHTML = order.map((sym) => {
         const val = data.balances[sym] ?? 0;
         const dec = (sym === "qBTC" || sym === "qETH") ? 4 : 2;
-        return '<div class="v2-bal-chip"><span class="sym">' + esc(sym) + '</span><span class="val">' + fmt(val, dec) + "</span></div>";
+        return '<div class="v2-bal-chip"><span class="sym">' + esc(nativeCoinLabel(sym)) + '</span><span class="val">' + fmt(val, dec) + "</span></div>";
       }).join("");
     }
 
@@ -515,8 +523,8 @@
     const impact = Math.min(0.45, Math.max(0.02, usd / 500000));
     const estOut = (usd * (1 - impact / 100)) / (prices[to] || 1);
     const rate = (prices[from] || 1) / (prices[to] || 1);
-    if ($("v2SwapEstOut")) $("v2SwapEstOut").textContent = fmt(estOut, estOut < 1 ? 5 : 4) + " " + to;
-    if ($("v2SwapRate")) $("v2SwapRate").textContent = "1 " + from + " = " + fmt(rate, rate < 1 ? 5 : 4) + " " + to;
+    if ($("v2SwapEstOut")) $("v2SwapEstOut").textContent = fmt(estOut, estOut < 1 ? 5 : 4) + " " + nativeCoinLabel(to);
+    if ($("v2SwapRate")) $("v2SwapRate").textContent = "1 " + nativeCoinLabel(from) + " = " + fmt(rate, rate < 1 ? 5 : 4) + " " + nativeCoinLabel(to);
     if ($("v2SwapImpact")) $("v2SwapImpact").textContent = fmt(impact, 2) + "%";
   }
 
@@ -532,13 +540,13 @@
       return (
         '<div class="v2-item-card">' +
           '<div class="v2-item-head">' +
-            '<div><h3>' + esc(pool.pair) + '</h3><p class="muted">TVL $' + fmt(pool.tvl / 1e6, 2) + 'M · ' + esc(pool.feeBadge) + '</p></div>' +
+            '<div><h3>' + esc(nativePairLabel(pool.pair)) + '</h3><p class="muted">TVL $' + fmt(pool.tvl / 1e6, 2) + 'M · ' + esc(pool.feeBadge) + '</p></div>' +
             '<span class="badge badge-gold">' + fmt(pool.apr, 0) + '% APR</span>' +
           '</div>' +
           '<div class="v2-item-meta">' +
             '<div class="v2-meta-cell"><span class="label">Your Liquidity</span><strong>$' + fmt(dep, 2) + '</strong></div>' +
             '<div class="v2-meta-cell"><span class="label">Pending Yield</span><strong class="txt-green">' + fmt(pend, 2) + ' QCOIN</strong></div>' +
-            '<div class="v2-meta-cell"><span class="label">Gas Fee</span><strong>0.00 QCN</strong></div>' +
+            '<div class="v2-meta-cell"><span class="label">Gas Fee</span><strong>0.00 QTM</strong></div>' +
           '</div>' +
           '<div class="btn-row">' +
             '<button type="button" class="btn btn-primary btn-sm" data-pool-add="' + esc(pool.id) + '">+ Add $100 LP</button>' +
@@ -560,8 +568,8 @@
     }
     box.innerHTML = hist.slice(0, 8).map((h) => (
       '<div class="list-item">' +
-        '<div><strong>' + fmt(h.amountIn, 4) + ' ' + esc(h.from) + ' → ' + fmt(h.amountOut, 4) + ' ' + esc(h.to) + '</strong>' +
-        '<div class="muted">Tx ' + esc(String(h.txHash || "").slice(0, 14)) + '… · 0.00 QCN gas · Impact ' + fmt(h.priceImpact, 2) + '%</div></div>' +
+        '<div><strong>' + fmt(h.amountIn, 4) + ' ' + esc(nativeCoinLabel(h.from)) + ' → ' + fmt(h.amountOut, 4) + ' ' + esc(nativeCoinLabel(h.to)) + '</strong>' +
+        '<div class="muted">Tx ' + esc(String(h.txHash || "").slice(0, 14)) + '… · 0.00 QTM gas · Impact ' + fmt(h.priceImpact, 2) + '%</div></div>' +
         '<span class="badge badge-green">Finalized 0.4s</span>' +
       '</div>'
     )).join("");
@@ -626,8 +634,8 @@
     }
     list.innerHTML = hist.slice(0, 10).map((t) => (
       '<div class="list-item">' +
-        '<div><strong>' + esc(t.fromHandle) + ' → ' + esc(t.toHandle) + ' · ' + fmt(t.amount, 2) + ' ' + esc(t.asset) + '</strong>' +
-        '<div class="muted">' + esc(t.memo || "Zero-gas instant transfer") + ' · Fee 0.00 QCN · ' + (t.finalityMs || 400) + 'ms</div></div>' +
+        '<div><strong>' + esc(t.fromHandle) + ' → ' + esc(t.toHandle) + ' · ' + fmt(t.amount, 2) + ' ' + esc(nativeCoinLabel(t.asset)) + '</strong>' +
+        '<div class="muted">' + esc(displayNativeMemo(t.memo) || "Zero-gas instant transfer") + ' · Fee 0.00 QTM · ' + (t.finalityMs || 400) + 'ms</div></div>' +
         '<span class="badge badge-green">0 Gas</span>' +
       '</div>'
     )).join("");
@@ -745,7 +753,7 @@
         amount: Number($("v2SwapAmount").value),
       });
       renderAllV2(res);
-      setMsg("v2SwapStatus", "✓ Swapped " + res.receipt.amountIn + " " + res.receipt.from + " → " + res.receipt.amountOut + " " + res.receipt.to + " (0.00 QCN gas)", true);
+      setMsg("v2SwapStatus", "✓ Swapped " + res.receipt.amountIn + " " + nativeCoinLabel(res.receipt.from) + " → " + res.receipt.amountOut + " " + nativeCoinLabel(res.receipt.to) + " (0.00 QTM gas)", true);
     } catch (err) {
       setMsg("v2SwapStatus", err.message, false);
     }
@@ -793,7 +801,7 @@
         const amountUsd = Number($("v2RwaBuyUsd")?.value || 100);
         const res = await v2Call("/api/v2/rwa/buy", { symbol: sym, payAsset, amountUsd });
         renderAllV2(res);
-        setMsg("v2RwaStatus", "✓ Bought " + fmt(res.boughtUnits, 4) + " " + sym + " ($" + fmt(amountUsd, 2) + " via " + payAsset + ")", true);
+        setMsg("v2RwaStatus", "✓ Bought " + fmt(res.boughtUnits, 4) + " " + sym + " ($" + fmt(amountUsd, 2) + " via " + nativeCoinLabel(payAsset) + ")", true);
       } else if (redBtn) {
         const sym = redBtn.dataset.rwaRedeem;
         const res = await v2Call("/api/v2/rwa/redeem", { symbol: sym, units: 0 });
@@ -832,13 +840,13 @@
       });
       renderAllV2(res);
       const r = res.receipt;
-      setMsg("v2ProtonSendStatus", "✓ Sent " + r.amount + " " + r.asset + " to " + r.toHandle + " (0.00 QCN gas · 0.4s)", true);
+      setMsg("v2ProtonSendStatus", "✓ Sent " + r.amount + " " + nativeCoinLabel(r.asset) + " to " + r.toHandle + " (0.00 QTM gas · 0.4s)", true);
       if ($("v2ProtonReceipt")) {
         $("v2ProtonReceipt").classList.remove("hidden");
         $("v2ProtonReceipt").innerHTML =
           "<strong>✓ Instant Proton Receipt</strong><br/>" +
-          esc(r.fromHandle) + " → <strong>" + esc(r.toHandle) + "</strong> · " + fmt(r.amount, 2) + " " + esc(r.asset) +
-          "<br/>Gas Fee: <strong>0.00 QCN</strong> · Finality: <strong>0.4s</strong> · Tx: <code>" + esc(r.txHash.slice(0, 18)) + "…</code>";
+          esc(r.fromHandle) + " → <strong>" + esc(r.toHandle) + "</strong> · " + fmt(r.amount, 2) + " " + esc(nativeCoinLabel(r.asset)) +
+          "<br/>Gas Fee: <strong>0.00 QTM</strong> · Finality: <strong>0.4s</strong> · Tx: <code>" + esc(r.txHash.slice(0, 18)) + "…</code>";
       }
     } catch (err) {
       setMsg("v2ProtonSendStatus", err.message, false);

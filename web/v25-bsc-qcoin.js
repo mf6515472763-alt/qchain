@@ -439,7 +439,7 @@
     var assetsTab = document.getElementById("tab-assets");
     if (assetsTab) {
       var h2 = document.createElement("div");
-      h2.innerHTML = cardHtml("assets") + '<div class="bscq-testnet-note"><strong>Below: QChain Testnet assets.</strong> The QCN, QCOIN, QUSDT and other balances in this tab live on the QChain testnet and are separate from the real BNB Smart Chain QCOIN above.</div>';
+      h2.innerHTML = cardHtml("assets") + '<div class="bscq-testnet-note"><strong>Below: QChain Testnet assets.</strong> The QTM, QCOIN, QUSDT and other balances in this tab live on the QChain testnet and are separate from the real BNB Smart Chain QCOIN above.</div>';
       var kids = Array.prototype.slice.call(h2.childNodes).reverse();
       kids.forEach(function (k) { assetsTab.insertBefore(k, assetsTab.firstChild); });
     }

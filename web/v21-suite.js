@@ -4,6 +4,14 @@
  */
 (function () {
   "use strict";
+  // Display-only mapping for QChain native assets. Protocol identifiers remain compatible.
+  function nativeCoinLabel(symbol) { return symbol === "QCN" ? "QTM" : symbol; }
+  function nativePairLabel(pair) { return typeof pair === "string" ? pair.replace(/^QCN(\s*\/)/, "QTM$1") : pair; }
+  function displayNativeMemo(memo) {
+    if (typeof memo !== "string") return memo;
+    if (/^(Quantum Swap |Direct QChain |Unstake .* \(Principal \+ )/.test(memo)) return memo.replace(/\bQCN\b/g, "QTM");
+    return memo;
+  }
 
   const LS_V21_STATE = "qchain_v21_suite_state_v210";
   const LS_V2_STATE = "qchain_v2_suite_state_v200";
@@ -198,12 +206,12 @@
       const fee = Math.max(0.0001, round(amount * BRIDGE_FEE_RATE, 6));
       const netAmount = round(amount - fee, 6);
       if (fromChain === "QCOIN Chain") {
-        if ((balances[asset] || 0) < amount) throw new Error("Insufficient " + asset + " balance");
+        if ((balances[asset] || 0) < amount) throw new Error("Insufficient " + nativeCoinLabel(asset) + " balance");
         balances[asset] = round(balances[asset] - amount, 6);
       } else if (toChain === "QCOIN Chain") {
         balances[asset] = round((balances[asset] || 0) + netAmount, 6);
       } else {
-        if ((balances[asset] || 0) < amount) throw new Error("Insufficient " + asset + " balance");
+        if ((balances[asset] || 0) < amount) throw new Error("Insufficient " + nativeCoinLabel(asset) + " balance");
         balances[asset] = round(balances[asset] - amount, 6);
       }
       saveLocalBalances(addr, balances);
@@ -269,7 +277,7 @@
       const amount = Number(body.amount);
       if (!proj) throw new Error("Project not found");
       if (!(amount > 0)) throw new Error("Commit amount must be positive");
-      if ((balances[proj.payAsset] || 0) < amount) throw new Error("Insufficient " + proj.payAsset + " balance");
+      if ((balances[proj.payAsset] || 0) < amount) throw new Error("Insufficient " + nativeCoinLabel(proj.payAsset) + " balance");
       balances[proj.payAsset] = round(balances[proj.payAsset] - amount, 6);
       saveLocalBalances(addr, balances);
       const tokens = round(amount / proj.tokenPrice, 4);
@@ -391,7 +399,7 @@
       strip.innerHTML = order.map((sym) => {
         const bal = data.balances[sym] ?? 0;
         const dec = sym === "qBTC" ? 4 : (sym === "qETH" || sym === "qXAU" ? 3 : 2);
-        return '<div class="v2-bal-chip"><span class="sym">' + sym + '</span><strong class="val">' + fmt(bal, dec) + "</strong></div>";
+        return '<div class="v2-bal-chip"><span class="sym">' + nativeCoinLabel(sym) + '</span><strong class="val">' + fmt(bal, dec) + "</strong></div>";
       }).join("");
     }
   }
@@ -401,8 +409,8 @@
     const asset = $("v21BridgeAsset")?.value || "QCOIN";
     const fee = amt > 0 ? Math.max(0.0001, round(amt * BRIDGE_FEE_RATE, 6)) : 0;
     const net = Math.max(0, round(amt - fee, 6));
-    if ($("v21BridgeFeeOut")) $("v21BridgeFeeOut").textContent = fmt(fee, 4) + " " + asset + " (0.05%)";
-    if ($("v21BridgeNetOut")) $("v21BridgeNetOut").textContent = fmt(net, 4) + " " + asset;
+    if ($("v21BridgeFeeOut")) $("v21BridgeFeeOut").textContent = fmt(fee, 4) + " " + nativeCoinLabel(asset) + " (0.05%)";
+    if ($("v21BridgeNetOut")) $("v21BridgeNetOut").textContent = fmt(net, 4) + " " + nativeCoinLabel(asset);
   }
 
   function renderAllV21(data) {
@@ -422,7 +430,7 @@
             <span class="badge badge-green">${esc(tr.status)} · ${esc(tr.estArrival)}</span>
           </div>
           <div class="v21-hist-mid">
-            <span><strong>${fmt(tr.netAmount, 4)} ${esc(tr.asset)}</strong> (Fee: ${fmt(tr.fee, 4)})</span>
+            <span><strong>${fmt(tr.netAmount, 4)} ${esc(nativeCoinLabel(tr.asset))}</strong> (Fee: ${fmt(tr.fee, 4)})</span>
             <span class="v21-pqc-tag">🛡 ${esc(tr.pqcProof)}</span>
           </div>
           <div class="v21-hash-line">Proof: <code>${esc(shortHash(tr.proofHash))}</code></div>
@@ -490,15 +498,15 @@
             </div>
             <div class="v21-progress-wrap">
               <div class="v21-progress-head">
-                <span>Raised: <strong>${fmt(p.raised, 0)} / ${fmt(p.targetRaise, 0)} ${esc(p.payAsset)}</strong></span>
+                <span>Raised: <strong>${fmt(p.raised, 0)} / ${fmt(p.targetRaise, 0)} ${esc(nativeCoinLabel(p.payAsset))}</strong></span>
                 <strong class="txt-cyan">${pct}%</strong>
               </div>
               <div class="v21-progress-bar"><div class="v21-progress-fill" style="width:${pct}%"></div></div>
             </div>
             <div class="v2-item-meta">
-              <div class="v2-meta-cell"><span class="label">Token Price</span><strong>${fmt(p.tokenPrice, 2)} ${esc(p.payAsset)}</strong></div>
+              <div class="v2-meta-cell"><span class="label">Token Price</span><strong>${fmt(p.tokenPrice, 2)} ${esc(nativeCoinLabel(p.payAsset))}</strong></div>
               <div class="v2-meta-cell"><span class="label">Token</span><strong>${esc(p.tokenSymbol)}</strong></div>
-              <div class="v2-meta-cell"><span class="label">My Committed</span><strong>${fmt(a ? a.committed : 0, 2)} ${esc(p.payAsset)}</strong></div>
+              <div class="v2-meta-cell"><span class="label">My Committed</span><strong>${fmt(a ? a.committed : 0, 2)} ${esc(nativeCoinLabel(p.payAsset))}</strong></div>
               <div class="v2-meta-cell"><span class="label">Allocation</span><strong class="txt-green">${fmt(a ? a.tokensAllocated : 0, 2)} ${esc(p.tokenSymbol)}</strong></div>
             </div>
             <div class="v21-action-row">
@@ -598,7 +606,7 @@
       });
       renderAllV21(res);
       const t = res.transfer;
-      setMsg("v21BridgeStatus", "✓ Bridged " + fmt(t.netAmount, 4) + " " + t.asset + " (" + t.fromChain + " → " + t.toChain + ") · ML-DSA-65 Proof " + shortHash(t.proofHash), true);
+      setMsg("v21BridgeStatus", "✓ Bridged " + fmt(t.netAmount, 4) + " " + nativeCoinLabel(t.asset) + " (" + t.fromChain + " → " + t.toChain + ") · ML-DSA-65 Proof " + shortHash(t.proofHash), true);
     } catch (err) {
       setMsg("v21BridgeStatus", err.message, false);
     }
@@ -636,7 +644,7 @@
         const amt = Number($("v21LaunchpadCommitAmt")?.value || 100);
         const res = await v21Call("/api/v21/launchpad/commit", { projectId: comBtn.dataset.lpCommit, amount: amt });
         renderAllV21(res);
-        setMsg("v21LaunchpadStatus", "✓ Committed " + fmt(res.committed, 2) + " " + res.payAsset + " → Allocated " + fmt(res.tokensAllocated, 2) + " " + res.tokenSymbol + "!", true);
+        setMsg("v21LaunchpadStatus", "✓ Committed " + fmt(res.committed, 2) + " " + nativeCoinLabel(res.payAsset) + " → Allocated " + fmt(res.tokensAllocated, 2) + " " + res.tokenSymbol + "!", true);
       } else if (clmBtn) {
         const res = await v21Call("/api/v21/launchpad/claim", { projectId: clmBtn.dataset.lpClaim });
         renderAllV21(res);

@@ -2,6 +2,14 @@
  * Connects to /api/v23/vault/* on the Go L1 node with full offline localStorage fallback synced to v2-suite.js.
  */
 (() => {
+  // Display-only mapping for QChain native assets. Protocol identifiers remain compatible.
+  function nativeCoinLabel(symbol) { return symbol === "QCN" ? "QTM" : symbol; }
+  function nativePairLabel(pair) { return typeof pair === "string" ? pair.replace(/^QCN(\s*\/)/, "QTM$1") : pair; }
+  function displayNativeMemo(memo) {
+    if (typeof memo !== "string") return memo;
+    if (/^(Quantum Swap |Direct QChain |Unstake .* \(Principal \+ )/.test(memo)) return memo.replace(/\bQCN\b/g, "QTM");
+    return memo;
+  }
   const LS_WALLET = "qchain_wallet_v1";
   const LS_NODE_URL = "qchain_node_url_v1";
   const LS_V2_STATE = "qchain_v2_allinone_state";
@@ -254,7 +262,7 @@
         const qexBal = ex.exchangeBalances?.[sym] ?? 0;
         return `
           <div class="v23-sync-bal-pill">
-            <span class="sym">${sym}</span>
+            <span class="sym">${nativeCoinLabel(sym)}</span>
             <div class="vals">
               <span>QChain: <strong>${fmt(qchainBal, decFor(sym))}</strong></span>
               <span>QExchange: <strong class="txt-cyan">${fmt(qexBal, decFor(sym))}</strong></span>
@@ -268,16 +276,16 @@
     if (hist) {
       const items = ex.transfers || [];
       if (!items.length) {
-        hist.innerHTML = '<div class="muted" style="font-size:12.5px;padding:8px 0;">No QExchange sync transfers yet. Link your account and Push or Pull any coin with 0.00 QCN gas.</div>';
+        hist.innerHTML = '<div class="muted" style="font-size:12.5px;padding:8px 0;">No QExchange sync transfers yet. Link your account and Push or Pull any coin with 0.00 QTM gas.</div>';
       } else {
         hist.innerHTML = items.slice(0, 8).map((t) => `
           <div class="v23-list-item">
             <div class="v23-list-top">
               <div>
                 <span class="badge ${t.direction === "push" ? "badge-cyan" : "badge-green"}">${t.direction === "push" ? "↑ Push" : "↓ Pull"}</span>
-                <strong style="margin-left:6px;">${fmt(t.amount, decFor(t.asset))} ${esc(t.asset)}</strong>
+                <strong style="margin-left:6px;">${fmt(t.amount, decFor(t.asset))} ${esc(nativeCoinLabel(t.asset))}</strong>
               </div>
-              <span class="badge badge-green">⛽ 0.00 QCN · ${t.finalityMs || 380}ms</span>
+              <span class="badge badge-green">⛽ 0.00 QTM · ${t.finalityMs || 380}ms</span>
             </div>
             <div class="v23-list-meta">
               <span>Account: <strong>${esc(t.account)}</strong></span>
@@ -306,7 +314,7 @@
           <div class="v23-msig-bals">
             <span>QUSDT: <strong>${fmt(w.balances?.QUSDT || 0, 2)}</strong></span>
             <span>QCOIN: <strong>${fmt(w.balances?.QCOIN || 0, 2)}</strong></span>
-            <span>QCN: <strong>${fmt(w.balances?.QCN || 0, 2)}</strong></span>
+            <span>QTM: <strong>${fmt(w.balances?.QTM || 0, 2)}</strong></span>
           </div>
           <div class="v23-list-meta">
             <span>Signers: ${(w.signers || []).map((s) => `<code>${esc(s)}</code>`).join(" · ")}</span>
@@ -334,7 +342,7 @@
             <div class="v23-list-item">
               <div class="v23-list-top">
                 <div>
-                  <strong>${fmt(p.amount, 2)} ${esc(p.asset)}</strong>
+                  <strong>${fmt(p.amount, 2)} ${esc(nativeCoinLabel(p.asset))}</strong>
                   <span class="muted">→ ${esc(p.to)}</span>
                 </div>
                 <span class="badge ${isExec ? "badge-green" : "badge-gold"}">${isExec ? "✓ Executed" : `Pending (${(p.approvals || []).length}/${p.threshold})`}</span>
@@ -382,7 +390,7 @@
       lockedGrid.innerHTML = `
         <div class="v23-lock-box"><span>Locked QUSDT</span><strong>${fmt(lb.QUSDT || 0, 2)}</strong></div>
         <div class="v23-lock-box"><span>Locked QCOIN</span><strong>${fmt(lb.QCOIN || 0, 2)}</strong></div>
-        <div class="v23-lock-box"><span>Locked QCN</span><strong>${fmt(lb.QCN || 0, 2)}</strong></div>
+        <div class="v23-lock-box"><span>Locked QTM</span><strong>${fmt(lb.QTM || 0, 2)}</strong></div>
         <div class="v23-lock-box"><span>Total Value</span><strong class="txt-green">$${fmt(cv.totalLockedUsd || 0, 2)}</strong></div>
       `;
     }
@@ -396,7 +404,7 @@
         hist.innerHTML = locks.slice(0, 6).map((l) => `
           <div class="v23-list-item">
             <div class="v23-list-top">
-              <strong>🔒 Locked ${fmt(l.amount, 2)} ${esc(l.asset)}</strong>
+              <strong>🔒 Locked ${fmt(l.amount, 2)} ${esc(nativeCoinLabel(l.asset))}</strong>
               <span class="badge badge-cyan">${l.delayHours}h Cooldown</span>
             </div>
             <div class="v23-list-meta">
@@ -536,11 +544,11 @@
           const v2 = loadLocalV2();
           if (!data.exchangeSync.linked) throw new Error("link your QExchange account first");
           if (direction === "push") {
-            if ((v2.balances[asset] || 0) < amount) throw new Error("insufficient QChain " + asset + " balance");
+            if ((v2.balances[asset] || 0) < amount) throw new Error("insufficient QChain " + nativeCoinLabel(asset) + " balance");
             v2.balances[asset] = Number(((v2.balances[asset] || 0) - amount).toFixed(6));
             data.exchangeSync.exchangeBalances[asset] = Number(((data.exchangeSync.exchangeBalances[asset] || 0) + amount).toFixed(6));
           } else {
-            if ((data.exchangeSync.exchangeBalances[asset] || 0) < amount) throw new Error("insufficient QExchange " + asset + " balance");
+            if ((data.exchangeSync.exchangeBalances[asset] || 0) < amount) throw new Error("insufficient QExchange " + nativeCoinLabel(asset) + " balance");
             data.exchangeSync.exchangeBalances[asset] = Number(((data.exchangeSync.exchangeBalances[asset] || 0) - amount).toFixed(6));
             v2.balances[asset] = Number(((v2.balances[asset] || 0) + amount).toFixed(6));
           }
@@ -564,7 +572,7 @@
         }
         applyState(data);
         syncOtherSuites();
-        setMsg("v23SyncTransferStatus", "✓ " + (direction === "push" ? "Pushed " : "Pulled ") + fmt(amount, decFor(asset)) + " " + asset + " (0.00 QCN gas)", true);
+        setMsg("v23SyncTransferStatus", "✓ " + (direction === "push" ? "Pushed " : "Pulled ") + fmt(amount, decFor(asset)) + " " + nativeCoinLabel(asset) + " (0.00 QTM gas)", true);
       } catch (err) {
         setMsg("v23SyncTransferStatus", err.message || "Sync transfer failed", false);
       }
@@ -595,7 +603,7 @@
           data = loadLocalVault();
           const v2 = loadLocalV2();
           if (initialDeposit > 0) {
-            if ((v2.balances[asset] || 0) < initialDeposit) throw new Error("insufficient " + asset + " balance");
+            if ((v2.balances[asset] || 0) < initialDeposit) throw new Error("insufficient " + nativeCoinLabel(asset) + " balance");
             v2.balances[asset] = Number(((v2.balances[asset] || 0) - initialDeposit).toFixed(6));
             saveLocalV2(v2);
             data.balances = { ...v2.balances };
@@ -747,7 +755,7 @@
           if (isLogicError(err)) throw err;
           data = loadLocalVault();
           const v2 = loadLocalV2();
-          if ((v2.balances[asset] || 0) < amount) throw new Error("insufficient " + asset + " balance");
+          if ((v2.balances[asset] || 0) < amount) throw new Error("insufficient " + nativeCoinLabel(asset) + " balance");
           v2.balances[asset] = Number(((v2.balances[asset] || 0) - amount).toFixed(6));
           saveLocalV2(v2);
           data.balances = { ...v2.balances };
@@ -768,7 +776,7 @@
         applyState(data);
         syncOtherSuites();
         if ($("v23ColdAmount")) $("v23ColdAmount").value = "";
-        setMsg("v23ColdStatus", "✓ Locked " + fmt(amount, 2) + " " + asset + " in Cold-Vault (" + data.coldVault.delayHours + "h cooldown)", true);
+        setMsg("v23ColdStatus", "✓ Locked " + fmt(amount, 2) + " " + nativeCoinLabel(asset) + " in Cold-Vault (" + data.coldVault.delayHours + "h cooldown)", true);
       } catch (err) {
         setMsg("v23ColdStatus", err.message || "Cold-Vault lock failed", false);
       }

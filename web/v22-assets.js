@@ -4,6 +4,14 @@
  */
 (function () {
   "use strict";
+  // Display-only mapping for QChain native assets. Protocol identifiers remain compatible.
+  function nativeCoinLabel(symbol) { return symbol === "QCN" ? "QTM" : symbol; }
+  function nativePairLabel(pair) { return typeof pair === "string" ? pair.replace(/^QCN(\s*\/)/, "QTM$1") : pair; }
+  function displayNativeMemo(memo) {
+    if (typeof memo !== "string") return memo;
+    if (/^(Quantum Swap |Direct QChain |Unstake .* \(Principal \+ )/.test(memo)) return memo.replace(/\bQCN\b/g, "QTM");
+    return memo;
+  }
 
   const LS_V22_LEDGER = "qchain_v22_transfers_v220";
   const LS_V2_STATE = "qchain_v2_suite_state_v200";
@@ -159,11 +167,11 @@
   function localTransfer(payload) {
     const acct = loadLocalV2Account();
     const assetDef = DEFAULT_ASSETS.find((a) => a.symbol === payload.asset);
-    if (!assetDef) throw new Error("Unsupported asset: " + payload.asset);
+    if (!assetDef) throw new Error("Unsupported asset: " + nativeCoinLabel(payload.asset));
     const amt = Number(payload.amount);
     if (!Number.isFinite(amt) || amt <= 0) throw new Error("Amount must be greater than 0");
     const avail = Number(acct.balances[assetDef.symbol] || 0);
-    if (amt > avail + 1e-12) throw new Error("Insufficient " + assetDef.symbol + " balance");
+    if (amt > avail + 1e-12) throw new Error("Insufficient " + nativeCoinLabel(assetDef.symbol) + " balance");
     const to = String(payload.to || "").trim();
     if (!to) throw new Error("Recipient address or @handle required");
     if (to === acct.address) throw new Error("Cannot send to your own address");
@@ -189,7 +197,7 @@
       amountUsd: round(amt * assetDef.priceUsd, 2),
       feeQcn: 0,
       finalityMs: 390,
-      memo: String(payload.memo || ("Direct QChain " + assetDef.symbol + " transfer")),
+      memo: String(payload.memo || ("Direct QChain " + nativeCoinLabel(assetDef.symbol) + " transfer")),
       quantumProof: "ML-DSA-65:0x" + randHex(12),
       status: "Confirmed",
       creditedRecipient: true,
@@ -237,7 +245,7 @@
     const sym = $("v22SendAsset")?.value || "QUSDT";
     const avail = Number(state.balances[sym] || 0);
     if ($("v22SendAvailLabel")) {
-      $("v22SendAvailLabel").textContent = "Avail: " + fmt(avail, decFor(sym)) + " " + sym;
+      $("v22SendAvailLabel").textContent = "Avail: " + fmt(avail, decFor(sym)) + " " + nativeCoinLabel(sym);
     }
   }
 
@@ -276,13 +284,13 @@
           '<div class="v22-coin-left">' +
             '<div class="v22-coin-icon" style="border-color:' + esc(a.accentColor) + ';color:' + esc(a.accentColor) + ';">' + esc(a.icon) + '</div>' +
             '<div class="v22-coin-info">' +
-              '<div class="v22-coin-name"><strong>' + esc(a.symbol) + '</strong> <span class="muted">' + esc(a.name) + '</span></div>' +
-              '<div class="v22-coin-sub"><code>' + esc(a.assetId) + '</code> · <span>' + esc(a.standard) + '</span> · <span>$' + fmt(a.priceUsd, 2) + '</span></div>' +
+              '<div class="v22-coin-name"><strong>' + esc(nativeCoinLabel(a.symbol)) + '</strong> <span class="muted">' + esc(a.name) + '</span></div>' +
+              '<div class="v22-coin-sub"><code>' + esc(a.assetId === "qrc20:native-qcn" ? "qrc20:native-qtm" : a.assetId) + '</code> · <span>' + esc(a.standard) + '</span> · <span>$' + fmt(a.priceUsd, 2) + '</span></div>' +
             '</div>' +
           '</div>' +
           '<div class="v22-coin-right">' +
             '<div class="v22-coin-bal">' +
-              '<strong class="v22-bal-val">' + fmt(a.balance, dec) + ' ' + esc(a.symbol) + '</strong>' +
+              '<strong class="v22-bal-val">' + fmt(a.balance, dec) + ' ' + esc(nativeCoinLabel(a.symbol)) + '</strong>' +
               '<span class="muted">$' + fmt(a.valueUsd, 2) + '</span>' +
             '</div>' +
             '<div class="v22-coin-actions">' +
@@ -301,7 +309,7 @@
     const pills = ["ALL", ...state.assets.map((a) => a.symbol)];
     row.innerHTML = pills.map((sym) => {
       const active = state.activeFilter === sym ? " active" : "";
-      const label = sym === "ALL" ? "All Coins" : sym;
+      const label = sym === "ALL" ? "All Coins" : nativeCoinLabel(sym);
       return '<button type="button" class="v22-filter-pill' + active + '" data-v22-filter="' + esc(sym) + '">' + esc(label) + '</button>';
     }).join("");
   }
@@ -318,7 +326,7 @@
     }
 
     if (!filtered.length) {
-      box.innerHTML = '<div class="empty-state">No on-chain transfers recorded for ' + esc(state.activeFilter) + ' yet. Send any coin above to record a confirmed transfer.</div>';
+      box.innerHTML = '<div class="empty-state">No on-chain transfers recorded for ' + esc(nativeCoinLabel(state.activeFilter)) + ' yet. Send any coin above to record a confirmed transfer.</div>';
       return;
     }
 
@@ -329,8 +337,8 @@
         '<div class="v22-ledger-item">' +
           '<div class="v22-ledger-top">' +
             '<div class="v22-ledger-main">' +
-              '<span class="v22-asset-pill">' + esc(tx.asset) + '</span>' +
-              '<strong>' + fmt(tx.amount, dec) + ' ' + esc(tx.asset) + '</strong>' +
+              '<span class="v22-asset-pill">' + esc(nativeCoinLabel(tx.asset)) + '</span>' +
+              '<strong>' + fmt(tx.amount, dec) + ' ' + esc(nativeCoinLabel(tx.asset)) + '</strong>' +
               '<span class="muted">($' + fmt(tx.amountUsd, 2) + ')</span>' +
             '</div>' +
             '<div class="v22-ledger-badges">' +
@@ -347,7 +355,7 @@
             '<span>Tx <code>' + esc(shortHash(tx.txHash)) + '</code></span>' +
             '<span>Gas: <strong class="txt-green">0.00 QTM</strong></span>' +
             '<span>Proof: <code>' + esc(shortHash(tx.quantumProof)) + '</code></span>' +
-            (tx.memo ? '<span>Memo: ' + esc(tx.memo) + '</span>' : '') +
+            (tx.memo ? '<span>Memo: ' + esc(displayNativeMemo(tx.memo)) + '</span>' : '') +
             (ts ? '<span>' + esc(ts) + '</span>' : '') +
           '</div>' +
         '</div>'
@@ -362,7 +370,7 @@
       '<div class="v22-dir-card">' +
         '<div class="v22-dir-head">' +
           '<div class="v22-coin-icon sm" style="border-color:' + esc(a.accentColor) + ';color:' + esc(a.accentColor) + ';">' + esc(a.icon) + '</div>' +
-          '<div><strong>' + esc(a.symbol) + ' · ' + esc(a.name) + '</strong><div class="muted" style="font-size:11px;"><code>' + esc(a.assetId) + '</code> · ' + esc(a.category) + '</div></div>' +
+          '<div><strong>' + esc(nativeCoinLabel(a.symbol)) + ' · ' + esc(a.name) + '</strong><div class="muted" style="font-size:11px;"><code>' + esc(a.assetId === "qrc20:native-qcn" ? "qrc20:native-qtm" : a.assetId) + '</code> · ' + esc(a.category) + '</div></div>' +
         '</div>' +
         '<p class="muted" style="font-size:12px;margin:8px 0;">' + esc(a.description) + '</p>' +
         '<div class="v22-dir-meta">' +
@@ -411,7 +419,7 @@
     box.innerHTML =
       '<div class="v22-receipt-head"><strong>✓ Confirmed Direct QChain Transfer</strong><span class="badge badge-green">Block #' + esc(tx.blockHeight) + '</span></div>' +
       '<div class="v22-receipt-grid">' +
-        '<div><span class="label">Sent</span><strong>' + fmt(tx.amount, dec) + ' ' + esc(tx.asset) + ' ($' + fmt(tx.amountUsd, 2) + ')</strong></div>' +
+        '<div><span class="label">Sent</span><strong>' + fmt(tx.amount, dec) + ' ' + esc(nativeCoinLabel(tx.asset)) + ' ($' + fmt(tx.amountUsd, 2) + ')</strong></div>' +
         '<div><span class="label">Recipient</span><strong>' + esc(recipHandle || tx.toHandle) + ' (' + esc(shortAddr(recipAddr || tx.toAddress)) + ')</strong></div>' +
         '<div><span class="label">Tx Hash</span><code>' + esc(tx.txHash) + '</code></div>' +
         '<div><span class="label">Gas &amp; Proof</span><strong class="txt-green">0.00 QTM</strong> · <code>' + esc(shortHash(tx.quantumProof)) + '</code></div>' +
@@ -499,7 +507,7 @@
           }
           res = localTransfer(payload);
         }
-        setMsg("v22SendStatus", "✓ Sent " + fmt(amount, decFor(asset)) + " " + asset + " to " + (res.recipientHandle || to) + " (0.00 QTM gas)", true);
+        setMsg("v22SendStatus", "✓ Sent " + fmt(amount, decFor(asset)) + " " + nativeCoinLabel(asset) + " to " + (res.recipientHandle || to) + " (0.00 QTM gas)", true);
         showReceipt(res.transfer, res.recipientAddress, res.recipientHandle);
         if ($("v22SendAmount")) $("v22SendAmount").value = "";
         if ($("v22SendMemo")) $("v22SendMemo").value = "";

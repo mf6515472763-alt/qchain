@@ -2,6 +2,14 @@
  * Connects to /api/v24/zk/* and /api/v24/studio/* on the Go L1 node with full offline localStorage fallback synced to v2-suite.js.
  */
 (() => {
+  // Display-only mapping for QChain native assets. Protocol identifiers remain compatible.
+  function nativeCoinLabel(symbol) { return symbol === "QCN" ? "QTM" : symbol; }
+  function nativePairLabel(pair) { return typeof pair === "string" ? pair.replace(/^QCN(\s*\/)/, "QTM$1") : pair; }
+  function displayNativeMemo(memo) {
+    if (typeof memo !== "string") return memo;
+    if (/^(Quantum Swap |Direct QChain |Unstake .* \(Principal \+ )/.test(memo)) return memo.replace(/\bQCN\b/g, "QTM");
+    return memo;
+  }
   const LS_WALLET = "qchain_wallet_v1";
   const LS_NODE_URL = "qchain_node_url_v1";
   const LS_V2_STATE = "qchain_v2_allinone_state";
@@ -42,7 +50,7 @@ contract QRC20Token {
         { name: "totalSupply", mutability: "read", description: "Read current circulating total supply", inputs: [] },
         { name: "balanceOf", mutability: "read", description: "Read token balance for an address", inputs: [{ name: "account", type: "address", placeholder: "qcn1... or owner" }] },
         { name: "mint", mutability: "write", description: "Mint new QRC-20 tokens to a recipient", inputs: [{ name: "to", type: "address", placeholder: "qcn1... or @user" }, { name: "amount", type: "uint256", placeholder: "25000" }] },
-        { name: "transfer", mutability: "write", description: "Transfer tokens with 0.00 QCN gas", inputs: [{ name: "to", type: "address", placeholder: "@merchant" }, { name: "amount", type: "uint256", placeholder: "500" }] },
+        { name: "transfer", mutability: "write", description: "Transfer tokens with 0.00 QTM gas", inputs: [{ name: "to", type: "address", placeholder: "@merchant" }, { name: "amount", type: "uint256", placeholder: "500" }] },
         { name: "burn", mutability: "write", description: "Burn tokens from caller balance", inputs: [{ name: "amount", type: "uint256", placeholder: "1000" }] },
       ],
     },
@@ -319,16 +327,16 @@ contract DAOTreasury {
         return `
           <div class="v24-zk-bal-card" data-zk-asset="${sym}">
             <div class="v24-zk-bal-head">
-              <strong>${sym}</strong>
+              <strong>${nativeCoinLabel(sym)}</strong>
               <span class="badge badge-cyan">$${fmt(sh * (PRICES[sym] || 1), 2)} Shielded</span>
             </div>
             <div class="v24-zk-bal-row">
               <span>Public Wallet</span>
-              <strong id="v24PubBal_${sym}">${fmt(pub, 2)} ${sym}</strong>
+              <strong id="v24PubBal_${nativeCoinLabel(sym)}">${fmt(pub, 2)} ${nativeCoinLabel(sym)}</strong>
             </div>
             <div class="v24-zk-bal-row v24-zk-bal-shielded">
               <span>🛡 Shielded Pool</span>
-              <strong id="v24ShBal_${sym}">${fmt(sh, 2)} ${sym}</strong>
+              <strong id="v24ShBal_${nativeCoinLabel(sym)}">${fmt(sh, 2)} ${nativeCoinLabel(sym)}</strong>
             </div>
           </div>
         `;
@@ -339,7 +347,7 @@ contract DAOTreasury {
     if (ledgerEl) {
       const list = zkState.ledger || [];
       if (!list.length) {
-        ledgerEl.innerHTML = '<div class="empty-state">No confidential ZK transactions yet. Shield QUSDT, QCOIN, or QCN above to mint your first ZK-STARK commitment.</div>';
+        ledgerEl.innerHTML = '<div class="empty-state">No confidential ZK transactions yet. Shield QUSDT, QCOIN, or QTM above to mint your first ZK-STARK commitment.</div>';
       } else {
         ledgerEl.innerHTML = list.map((tx) => {
           const typeBadge = tx.type === "shield"
@@ -348,13 +356,13 @@ contract DAOTreasury {
               ? '<span class="badge badge-gold">🔓 Unshield</span>'
               : '<span class="badge badge-green">🕵️ Private Transfer</span>';
           const amtText = viewKeyRevealed
-            ? `<strong class="txt-green v24-zk-amt-revealed">${fmt(tx.actualAmount, 2)} ${esc(tx.asset)}</strong> <span class="badge badge-cyan">View Key Decrypted</span>`
-            : `<strong class="v24-zk-amt-hidden">HIDDEN</strong> <span class="muted">(${esc(tx.asset)})</span>`;
+            ? `<strong class="txt-green v24-zk-amt-revealed">${fmt(tx.actualAmount, 2)} ${esc(nativeCoinLabel(tx.asset))}</strong> <span class="badge badge-cyan">View Key Decrypted</span>`
+            : `<strong class="v24-zk-amt-hidden">HIDDEN</strong> <span class="muted">(${esc(nativeCoinLabel(tx.asset))})</span>`;
           return `
             <div class="v23-list-item v24-zk-ledger-row">
               <div class="v23-list-top">
                 <div>${typeBadge} ${amtText}</div>
-                <span class="badge badge-green">0.00 QCN Gas · ${tx.finalityMs || 400}ms</span>
+                <span class="badge badge-green">0.00 QTM Gas · ${tx.finalityMs || 400}ms</span>
               </div>
               <div class="v23-list-meta">
                 <span>${esc(tx.from)} → ${esc(tx.to)}</span>
@@ -434,7 +442,7 @@ contract DAOTreasury {
           <div class="v23-list-item v24-contract-card ${c.address === selectedContractAddr ? "selected" : ""}" data-v24-contract="${esc(c.address)}">
             <div class="v23-list-top">
               <div><strong>${esc(c.name)}</strong> <span class="badge badge-cyan">${esc(c.templateId)}</span></div>
-              <span class="badge badge-green">Calls: ${c.callCount || 0} · 0.00 QCN</span>
+              <span class="badge badge-green">Calls: ${c.callCount || 0} · 0.00 QTM</span>
             </div>
             <div class="v23-list-meta">
               <span>Address: <code class="v24-contract-addr">${esc(c.address)}</code></span>
@@ -499,13 +507,13 @@ contract DAOTreasury {
         </p>
         <form id="v24AbiCallForm" class="form-stack">
           ${inputsHtml ? '<div class="grid-2">' + inputsHtml + '</div>' : ''}
-          <button id="btnV24ExecuteCall" type="submit" class="btn btn-primary btn-sm">⚡ Execute ${esc(activeMethod?.name || "")}() · 0.00 QCN Gas</button>
+          <button id="btnV24ExecuteCall" type="submit" class="btn btn-primary btn-sm">⚡ Execute ${esc(activeMethod?.name || "")}() · 0.00 QTM Gas</button>
         </form>
         <div id="v24CallStatus" class="status-msg"></div>
         <div class="v24-output-box">
           <div class="v24-output-head">
             <span>Live QVM State &amp; Execution Output</span>
-            <span class="badge badge-green">0.00 QCN Gas</span>
+            <span class="badge badge-green">0.00 QTM Gas</span>
           </div>
           <pre id="v24CallOutputPre">${esc(stateJson)}</pre>
         </div>
@@ -568,17 +576,17 @@ contract DAOTreasury {
         data = loadLocalZK();
         const v2 = loadLocalV2();
         if (kind === "shield") {
-          if ((v2.balances[asset] || 0) < amount) throw new Error("insufficient public " + asset + " balance");
+          if ((v2.balances[asset] || 0) < amount) throw new Error("insufficient public " + nativeCoinLabel(asset) + " balance");
           v2.balances[asset] = Number(((v2.balances[asset] || 0) - amount).toFixed(6));
           data.shieldedBalances[asset] = Number(((data.shieldedBalances[asset] || 0) + amount).toFixed(6));
           saveLocalV2(v2);
         } else if (kind === "unshield") {
-          if ((data.shieldedBalances[asset] || 0) < amount) throw new Error("insufficient shielded " + asset + " balance");
+          if ((data.shieldedBalances[asset] || 0) < amount) throw new Error("insufficient shielded " + nativeCoinLabel(asset) + " balance");
           data.shieldedBalances[asset] = Number(((data.shieldedBalances[asset] || 0) - amount).toFixed(6));
           v2.balances[asset] = Number(((v2.balances[asset] || 0) + amount).toFixed(6));
           saveLocalV2(v2);
         } else {
-          if ((data.shieldedBalances[asset] || 0) < amount) throw new Error("insufficient shielded " + asset + " balance");
+          if ((data.shieldedBalances[asset] || 0) < amount) throw new Error("insufficient shielded " + nativeCoinLabel(asset) + " balance");
           data.shieldedBalances[asset] = Number(((data.shieldedBalances[asset] || 0) - amount).toFixed(6));
         }
         data.publicBalances = { QUSDT: v2.balances.QUSDT, QCOIN: v2.balances.QCOIN, QCN: v2.balances.QCN };
@@ -607,7 +615,7 @@ contract DAOTreasury {
       renderZK();
       syncOtherSuites();
       const label = kind === "shield" ? "Shielded " : kind === "unshield" ? "Unshielded " : "Privately transferred ";
-      setMsg(statusId, "✓ " + label + fmt(amount, 2) + " " + asset + " · Commitment: " + shortHash(data.entry?.commitment || zkState.ledger[0]?.commitment), true);
+      setMsg(statusId, "✓ " + label + fmt(amount, 2) + " " + nativeCoinLabel(asset) + " · Commitment: " + shortHash(data.entry?.commitment || zkState.ledger[0]?.commitment), true);
     } catch (err) {
       setMsg(statusId, err.message || "ZK operation failed", false);
     }
@@ -664,7 +672,7 @@ contract DAOTreasury {
         };
         data.contracts.unshift(c);
         data.contract = c;
-        data.compileLog = "✓ QVM-Solc 0.8.28 compiled " + name + " → Deployed at " + cAddr + " (0.00 QCN gas)";
+        data.compileLog = "✓ QVM-Solc 0.8.28 compiled " + name + " → Deployed at " + cAddr + " (0.00 QTM gas)";
       }
       studioState = { ...studioState, templates: data.templates || studioState.templates, contracts: data.contracts || [] };
       saveLocalStudio(studioState);
@@ -708,7 +716,7 @@ contract DAOTreasury {
         c.callCount = (c.callCount || 0) + 1;
         data.contract = c;
         data.result = res;
-        data.trace = "QVM::" + c.name + "." + method + "() → OK · Gas: 0.00 QCN · Finality: 380ms";
+        data.trace = "QVM::" + c.name + "." + method + "() → OK · Gas: 0.00 QTM · Finality: 380ms";
       }
       studioState = { ...studioState, contracts: data.contracts || studioState.contracts };
       saveLocalStudio(studioState);

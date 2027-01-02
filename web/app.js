@@ -1,4 +1,12 @@
 (() => {
+  // Display-only mapping for QChain native assets. Protocol identifiers remain compatible.
+  function nativeCoinLabel(symbol) { return symbol === "QCN" ? "QTM" : symbol; }
+  function nativePairLabel(pair) { return typeof pair === "string" ? pair.replace(/^QCN(\s*\/)/, "QTM$1") : pair; }
+  function displayNativeMemo(memo) {
+    if (typeof memo !== "string") return memo;
+    if (/^(Quantum Swap |Direct QChain |Unstake .* \(Principal \+ )/.test(memo)) return memo.replace(/\bQCN\b/g, "QTM");
+    return memo;
+  }
   const LS_WALLET = "qchain_wallet_v2";
   const LS_NODE_URL = "qchain_node_url_v2";
   const LS_LOCAL_STATE = "qchain_local_state_v3";
@@ -469,9 +477,9 @@
 
   function defaultLocalPools() {
     return [
-      { id: "QTM-USDT", pair: "QCN / USDT", tokenA: "QCN", tokenB: "USDT", reserveA: 1000000, reserveB: 250000, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
-      { id: "QTM-BTC", pair: "QCN / BTC", tokenA: "QCN", tokenB: "BTC", reserveA: 1000000, reserveB: 2.5, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
-      { id: "QTM-SOL", pair: "QCN / SOL", tokenA: "QCN", tokenB: "SOL", reserveA: 1000000, reserveB: 1250, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
+      { id: "QTM-USDT", pair: "QTM / USDT", tokenA: "QCN", tokenB: "USDT", reserveA: 1000000, reserveB: 250000, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
+      { id: "QTM-BTC", pair: "QTM / BTC", tokenA: "QCN", tokenB: "BTC", reserveA: 1000000, reserveB: 2.5, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
+      { id: "QTM-SOL", pair: "QTM / SOL", tokenA: "QCN", tokenB: "SOL", reserveA: 1000000, reserveB: 1250, feePct: 0.25, totalVolumeQcn: 0, swapCount: 0 },
     ];
   }
 
@@ -818,13 +826,13 @@
       const p = s.swapPools.find((x) => x.tokenB === toToken);
       p.reserveA += amountIn - q.feeAmount; p.reserveB -= q.amountOut; p.totalVolumeQcn += amountIn; p.swapCount += 1;
     } else if (toToken === "QCN") {
-      if ((s.tokenBalances[addr][fromToken] || 0) + 1e-12 < amountIn) throw new Error("Insufficient " + fromToken + " balance");
+      if ((s.tokenBalances[addr][fromToken] || 0) + 1e-12 < amountIn) throw new Error("Insufficient " + nativeCoinLabel(fromToken) + " balance");
       s.tokenBalances[addr][fromToken] = Math.max(0, (s.tokenBalances[addr][fromToken] || 0) - amountIn);
       s.balances[addr] = Number(((s.balances[addr] || 0) + q.amountOut).toFixed(6));
       const p = s.swapPools.find((x) => x.tokenB === fromToken);
       p.reserveB += amountIn - q.feeAmount; p.reserveA -= q.amountOut; p.totalVolumeQcn += q.amountOut; p.swapCount += 1;
     } else {
-      if ((s.tokenBalances[addr][fromToken] || 0) + 1e-12 < amountIn) throw new Error("Insufficient " + fromToken + " balance");
+      if ((s.tokenBalances[addr][fromToken] || 0) + 1e-12 < amountIn) throw new Error("Insufficient " + nativeCoinLabel(fromToken) + " balance");
       s.tokenBalances[addr][fromToken] = Math.max(0, (s.tokenBalances[addr][fromToken] || 0) - amountIn);
       s.tokenBalances[addr][toToken] = (s.tokenBalances[addr][toToken] || 0) + q.amountOut;
     }
@@ -946,7 +954,7 @@
       const counterparty = isIn ? "From " + shortAddr(tx.from) : "To " + shortAddr(tx.to);
       return `<div class="list-item">
         <div class="list-left">
-          <div class="list-title"><span class="${tagClass}">${typeLabel}</span> <span>${tx.memo || counterparty}</span></div>
+          <div class="list-title"><span class="${tagClass}">${typeLabel}</span> <span>${displayNativeMemo(tx.memo) || counterparty}</span></div>
           <div class="list-sub">Block #${tx.blockHeight} · ${shortAddr(tx.hash)}</div>
         </div>
         <div class="list-right">
@@ -1252,8 +1260,8 @@
     $("swapBalSOL").textContent = fmtNum(b.SOL, 4);
     const fromT = $("swapFromToken").value;
     const toT = $("swapToToken").value;
-    $("swapFromAvail").textContent = fmtToken(fromT, b[fromT] || 0) + " " + fromT;
-    $("swapToAvail").textContent = fmtToken(toT, b[toT] || 0) + " " + toT;
+    $("swapFromAvail").textContent = fmtToken(fromT, b[fromT] || 0) + " " + nativeCoinLabel(fromT);
+    $("swapToAvail").textContent = fmtToken(toT, b[toT] || 0) + " " + nativeCoinLabel(toT);
   }
 
   function renderSwapPools(pools) {
@@ -1262,7 +1270,7 @@
     box.innerHTML = pools.map((p) => `
       <div class="list-item">
         <div class="list-left">
-          <div class="list-title"><span class="tag tag-faucet">${p.pair}</span> <span>1 QTM = ${fmtToken(p.tokenB, p.priceAinB)} ${p.tokenB}</span></div>
+          <div class="list-title"><span class="tag tag-faucet">${nativePairLabel(p.pair)}</span> <span>1 QTM = ${fmtToken(p.tokenB, p.priceAinB)} ${p.tokenB}</span></div>
           <div class="list-sub">Reserves: ${fmtNum(p.reserveA, 0)} QTM · ${fmtToken(p.tokenB, p.reserveB)} ${p.tokenB}</div>
         </div>
         <div class="list-right">
@@ -1282,7 +1290,7 @@
     box.innerHTML = hist.slice(0, 15).map((h) => `
       <div class="list-item">
         <div class="list-left">
-          <div class="list-title"><span class="tag tag-mine">SWAP</span> <strong>${fmtToken(h.fromToken, h.amountIn)} ${h.fromToken} → ${fmtToken(h.toToken, h.amountOut)} ${h.toToken}</strong></div>
+          <div class="list-title"><span class="tag tag-mine">SWAP</span> <strong>${fmtToken(h.fromToken, h.amountIn)} ${nativeCoinLabel(h.fromToken)} → ${fmtToken(h.toToken, h.amountOut)} ${nativeCoinLabel(h.toToken)}</strong></div>
           <div class="list-sub">Impact: ${Number(h.priceImpactPct || 0).toFixed(3)}% · ${new Date(h.timestamp).toLocaleTimeString()}</div>
         </div>
       </div>
@@ -1299,7 +1307,7 @@
       $("swapRateVal").textContent = "—";
       $("swapFeeVal").textContent = "—";
       $("swapImpactVal").textContent = "—";
-      $("swapRouteVal").textContent = `${fromT} → ${toT}`;
+      $("swapRouteVal").textContent = `${nativeCoinLabel(fromT)} → ${nativeCoinLabel(toT)}`;
       return;
     }
     try {
@@ -1307,10 +1315,10 @@
       if (localMode) q = localSwapQuote(fromT, toT, amt);
       else q = await apiFetch(`/api/swap/quote?from=${encodeURIComponent(fromT)}&to=${encodeURIComponent(toT)}&amount=${amt}`);
       $("swapAmountOut").value = fmtToken(toT, q.amountOut);
-      $("swapRateVal").textContent = `1 ${fromT} = ${fmtToken(toT, q.exchangeRate)} ${toT}`;
-      $("swapFeeVal").textContent = `${fmtToken(fromT, q.feeAmount)} ${fromT} (0.25%)`;
+      $("swapRateVal").textContent = `1 ${nativeCoinLabel(fromT)} = ${fmtToken(toT, q.exchangeRate)} ${nativeCoinLabel(toT)}`;
+      $("swapFeeVal").textContent = `${fmtToken(fromT, q.feeAmount)} ${nativeCoinLabel(fromT)} (0.25%)`;
       $("swapImpactVal").textContent = `${Number(q.priceImpactPct).toFixed(3)}%`;
-      $("swapRouteVal").textContent = (q.route || [fromT, toT]).join(" → ");
+      $("swapRouteVal").textContent = (q.route || [fromT, toT]).map(nativeCoinLabel).join(" → ");
     } catch {
       $("swapAmountOut").value = "";
     }
@@ -1428,7 +1436,7 @@
     const code = $("refMyCode").textContent;
     const msg = `Join me on Quantum Coin (QTM) / QChain! Use my referral code ${code} for +5 QTM instant bonus & daily mobile mining: https://qchain-node.onrender.com/?ref=${code}`;
     if (navigator.share) {
-      await navigator.share({ title: "QChain (QCN) Invite", text: msg }).catch(() => {});
+      await navigator.share({ title: "QChain (QTM) Invite", text: msg }).catch(() => {});
     } else {
       await navigator.clipboard.writeText(msg).catch(() => {});
       setStatus("refStatusMsg", "✓ Invite link copied to clipboard!", true);
@@ -1548,7 +1556,7 @@
     const fromToken = $("swapFromToken").value;
     const toToken = $("swapToToken").value;
     const amountIn = parseFloat($("swapAmountIn").value);
-    setStatus("swapStatusMsg", `Swapping ${amountIn} ${fromToken} → ${toToken} on Quantum AMM...`, true);
+    setStatus("swapStatusMsg", `Swapping ${amountIn} ${nativeCoinLabel(fromToken)} → ${nativeCoinLabel(toToken)} on Quantum AMM...`, true);
     try {
       let r;
       if (localMode) r = localSwapExecute(wallet.address, fromToken, toToken, amountIn);
@@ -1564,7 +1572,7 @@
           feeMicro: 1000,
           nonce,
           timestamp: Date.now(),
-          memo: `Quantum Swap ${amountIn} ${fromToken} -> ${toToken}`,
+          memo: `Quantum Swap ${amountIn} ${nativeCoinLabel(fromToken)} -> ${nativeCoinLabel(toToken)}`,
         });
         r = await apiFetch("/api/swap/execute", {
           method: "POST",
@@ -1591,7 +1599,7 @@
           }),
         });
       }
-      setStatus("swapStatusMsg", `✓ Swapped ${fmtToken(fromToken, amountIn)} ${fromToken} → ${fmtToken(toToken, r.swap.amountOut)} ${toToken}!`, true);
+      setStatus("swapStatusMsg", `✓ Swapped ${fmtToken(fromToken, amountIn)} ${nativeCoinLabel(fromToken)} → ${fmtToken(toToken, r.swap.amountOut)} ${nativeCoinLabel(toToken)}!`, true);
       await refreshAll();
     } catch (e) {
       setStatus("swapStatusMsg", e.message, false);
@@ -1672,7 +1680,7 @@
   $("btnShareAddr").addEventListener("click", async () => {
     if (!wallet) return;
     if (navigator.share) {
-      await navigator.share({ title: "My QChain (QCN) Address", text: wallet.address }).catch(() => {});
+      await navigator.share({ title: "My QChain (QTM) Address", text: wallet.address }).catch(() => {});
     } else {
       await navigator.clipboard.writeText(wallet.address).catch(() => {});
       setStatus("sendStatusMsg", "Address copied to clipboard for sharing.", true);

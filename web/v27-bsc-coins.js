@@ -256,7 +256,7 @@
       var icon = card.querySelector(".v22-coin-icon");
       if (!strong || !icon || icon.querySelector("img")) return;
       var sym = (strong.textContent || "").split(" ")[0].trim();
-      if (sym === "QCN" || sym === "QCOIN") { icon.innerHTML = logoImg(sym); icon.classList.add("q27-logo-holder"); }
+      if (sym === "QCN" || sym === "QTM" || sym === "QCOIN") { icon.innerHTML = logoImg(sym === "QTM" ? "QCN" : sym); icon.classList.add("q27-logo-holder"); }
     });
     // QCOIN sheet headers (receive, history, alerts).
     document.querySelectorAll("#q26Sheet .q26-sheet-head > div").forEach(function (d) {
