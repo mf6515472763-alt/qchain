@@ -562,7 +562,7 @@ func sendVerificationEmailSMTP(toEmail, fullName, code string) (sent bool, err e
 	}
 
 	subject := "QChain Wallet Verification Code: " + code
-	body := fmt.Sprintf("Hello %s,\r\n\r\nYour QChain (QCN) 6-digit security verification code is: %s\r\n\r\nThis code expires in 15 minutes.\r\n\r\n— QChain Security Team", fullName, code)
+	body := fmt.Sprintf("Hello %s,\r\n\r\nYour QChain (QTM) 6-digit security verification code is: %s\r\n\r\nThis code expires in 15 minutes.\r\n\r\n— QChain Security Team", fullName, code)
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s", from, toEmail, subject, body)
 
 	var a smtp.Auth
