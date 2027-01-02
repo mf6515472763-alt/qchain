@@ -96,7 +96,7 @@ func (n *Node) CreateStake(privHex, poolID string, amountQCN float64) (*StakePos
 		return nil, nil, nil, fmt.Errorf("unknown stake pool: %s", poolID)
 	}
 	if amountQCN < pool.MinStakeQCN {
-		return nil, nil, nil, fmt.Errorf("minimum stake for %s is %.2f QCN", pool.Name, pool.MinStakeQCN)
+		return nil, nil, nil, fmt.Errorf("minimum stake for %s is %.2f QTM", pool.Name, pool.MinStakeQCN)
 	}
 	kp, err := pq.KeyPairFromPrivHex(privHex)
 	if err != nil {
@@ -305,7 +305,7 @@ func (n *Node) Unstake(addr, positionID string) (*StakePosition, *Transaction, *
 	}
 	n.mu.RUnlock()
 
-	memo := fmt.Sprintf("Unstake %s (Principal + %.6f QCN Yield)", poolName, FormatQCN(pendingMicro))
+	memo := fmt.Sprintf("Unstake %s (Principal + %.6f QTM Yield)", poolName, FormatQCN(pendingMicro))
 	tx, err := CreateAndSignTx(n.stakingVaultKey, addr, payoutMicro, DefaultTxFee, nonce, memo)
 	if err != nil {
 		return nil, nil, nil, err
@@ -342,7 +342,7 @@ func (n *Node) CreateStakeSigned(tx *Transaction, poolID string, amountQCN float
 		return nil, nil, nil, fmt.Errorf("unknown stake pool: %s", poolID)
 	}
 	if amountQCN < pool.MinStakeQCN {
-		return nil, nil, nil, fmt.Errorf("minimum stake for %s is %.2f QCN", pool.Name, pool.MinStakeQCN)
+		return nil, nil, nil, fmt.Errorf("minimum stake for %s is %.2f QTM", pool.Name, pool.MinStakeQCN)
 	}
 	if tx == nil {
 		return nil, nil, nil, errors.New("device-signed stake transaction is required")

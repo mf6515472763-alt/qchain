@@ -20,7 +20,7 @@ func defaultSwapPools() []*SwapPool {
 	return []*SwapPool{
 		{
 			ID:       "QCN-USDT",
-			Pair:     "QCN / USDT",
+			Pair:     "QTM / USDT",
 			TokenA:   "QCN",
 			TokenB:   "USDT",
 			ReserveA: 1_000_000.0,
@@ -29,7 +29,7 @@ func defaultSwapPools() []*SwapPool {
 		},
 		{
 			ID:       "QCN-BTC",
-			Pair:     "QCN / BTC",
+			Pair:     "QTM / BTC",
 			TokenA:   "QCN",
 			TokenB:   "BTC",
 			ReserveA: 1_000_000.0,
@@ -38,7 +38,7 @@ func defaultSwapPools() []*SwapPool {
 		},
 		{
 			ID:       "QCN-SOL",
-			Pair:     "QCN / SOL",
+			Pair:     "QTM / SOL",
 			TokenA:   "QCN",
 			TokenB:   "SOL",
 			ReserveA: 1_000_000.0,
@@ -96,7 +96,7 @@ func (n *Node) quoteUnlocked(fromToken, toToken string, amountIn float64) (*Swap
 	fromToken = strings.ToUpper(strings.TrimSpace(fromToken))
 	toToken = strings.ToUpper(strings.TrimSpace(toToken))
 	if !supportedSwapTokens[fromToken] || !supportedSwapTokens[toToken] {
-		return nil, fmt.Errorf("unsupported token pair: %s -> %s", fromToken, toToken)
+		return nil, fmt.Errorf("unsupported token pair: %s -> %s", displayNativeCoin(fromToken), displayNativeCoin(toToken))
 	}
 	if fromToken == toToken {
 		return nil, errors.New("fromToken and toToken must be different")
@@ -223,7 +223,7 @@ func (n *Node) ExecuteSwap(privHex, fromToken, toToken string, amountIn float64)
 				avail = tb[fromToken]
 			}
 			n.mu.RUnlock()
-			return nil, nil, nil, nil, fmt.Errorf("insufficient %s balance: have %.6f, need %.6f", fromToken, avail, amountIn)
+			return nil, nil, nil, nil, fmt.Errorf("insufficient %s balance: have %.6f, need %.6f", displayNativeCoin(fromToken), avail, amountIn)
 		}
 	}
 	n.mu.RUnlock()
@@ -249,7 +249,7 @@ func (n *Node) ExecuteSwap(privHex, fromToken, toToken string, amountIn float64)
 		}
 		n.mu.RUnlock()
 
-		memo := fmt.Sprintf("Quantum Swap %.4f QCN -> %.6f %s", amountIn, quote.AmountOut, toToken)
+		memo := fmt.Sprintf("Quantum Swap %.4f QTM -> %.6f %s", amountIn, quote.AmountOut, toToken)
 		tx, err := CreateAndSignTx(kp, n.dexVaultKey.Address, amountMicro, DefaultTxFee, nonce, memo)
 		if err != nil {
 			return nil, nil, nil, nil, err
@@ -278,7 +278,7 @@ func (n *Node) ExecuteSwap(privHex, fromToken, toToken string, amountIn float64)
 	} else if toToken == "QCN" {
 		outMicro := uint64(math.Round(quote.AmountOut * float64(MicroQCN)))
 		if outMicro == 0 {
-			return nil, nil, nil, nil, errors.New("output QCN amount too small")
+			return nil, nil, nil, nil, errors.New("output QTM amount too small")
 		}
 		n.mu.RLock()
 		dexAcct := n.accounts[n.dexVaultKey.Address]
@@ -290,7 +290,7 @@ func (n *Node) ExecuteSwap(privHex, fromToken, toToken string, amountIn float64)
 		}
 		n.mu.RUnlock()
 
-		memo := fmt.Sprintf("Quantum Swap %.6f %s -> %.4f QCN", amountIn, fromToken, quote.AmountOut)
+		memo := fmt.Sprintf("Quantum Swap %.6f %s -> %.4f QTM", amountIn, fromToken, quote.AmountOut)
 		tx, err := CreateAndSignTx(n.dexVaultKey, kp.Address, outMicro, DefaultTxFee, nonce, memo)
 		if err != nil {
 			return nil, nil, nil, nil, err
@@ -397,7 +397,7 @@ func (n *Node) ExecuteSwapSigned(tx *Transaction, addr, fromToken, toToken strin
 				avail = tb[fromToken]
 			}
 			n.mu.RUnlock()
-			return nil, nil, nil, nil, fmt.Errorf("insufficient %s balance: have %.6f, need %.6f", fromToken, avail, amountIn)
+			return nil, nil, nil, nil, fmt.Errorf("insufficient %s balance: have %.6f, need %.6f", displayNativeCoin(fromToken), avail, amountIn)
 		}
 	}
 	n.mu.RUnlock()
@@ -449,7 +449,7 @@ func (n *Node) ExecuteSwapSigned(tx *Transaction, addr, fromToken, toToken strin
 	} else if toToken == "QCN" {
 		outMicro := uint64(math.Round(quote.AmountOut * float64(MicroQCN)))
 		if outMicro == 0 {
-			return nil, nil, nil, nil, errors.New("output QCN amount too small")
+			return nil, nil, nil, nil, errors.New("output QTM amount too small")
 		}
 		n.mu.RLock()
 		dexAcct := n.accounts[n.dexVaultKey.Address]
@@ -461,7 +461,7 @@ func (n *Node) ExecuteSwapSigned(tx *Transaction, addr, fromToken, toToken strin
 		}
 		n.mu.RUnlock()
 
-		memo := fmt.Sprintf("Quantum Swap %.6f %s -> %.4f QCN", amountIn, fromToken, quote.AmountOut)
+		memo := fmt.Sprintf("Quantum Swap %.6f %s -> %.4f QTM", amountIn, fromToken, quote.AmountOut)
 		dexTx, err := CreateAndSignTx(n.dexVaultKey, addr, outMicro, DefaultTxFee, nonce, memo)
 		if err != nil {
 			return nil, nil, nil, nil, err

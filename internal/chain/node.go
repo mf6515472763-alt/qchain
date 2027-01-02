@@ -340,7 +340,7 @@ func (n *Node) GetStats() NetworkStats {
 	circ := GenesisSupply - n.burnedMicro
 	return NetworkStats{
 		ChainName:          "QChain Testnet",
-		Symbol:             "QCN",
+		Symbol:             CoinSymbol,
 		Version:            "1.1.0",
 		CryptoSpec:         pq.CryptoStandard,
 		HashSpec:           pq.HashStandard,
@@ -495,7 +495,7 @@ func (n *Node) SubmitTx(tx *Transaction) error {
 	}
 	acct, ok := n.accounts[tx.From]
 	if !ok {
-		return errors.New("sender account has 0 QCN balance")
+		return errors.New("sender account has 0 QTM balance")
 	}
 	// Check pending nonce in mempool for this sender
 	expectedNonce := acct.Nonce
@@ -510,7 +510,7 @@ func (n *Node) SubmitTx(tx *Transaction) error {
 		return fmt.Errorf("invalid nonce: got %d, expected %d", tx.Nonce, expectedNonce)
 	}
 	if acct.Balance < pendingSpend+tx.Amount+tx.Fee {
-		return fmt.Errorf("insufficient balance: need %.6f QCN", FormatQCN(pendingSpend+tx.Amount+tx.Fee))
+		return fmt.Errorf("insufficient balance: need %.6f QTM", FormatQCN(pendingSpend+tx.Amount+tx.Fee))
 	}
 
 	tx.Status = "pending"
@@ -934,7 +934,7 @@ func (n *Node) getStatsUnlocked() NetworkStats {
 	}
 	return NetworkStats{
 		ChainName:          "QChain Testnet",
-		Symbol:             "QCN",
+		Symbol:             CoinSymbol,
 		CryptoSpec:         pq.CryptoStandard,
 		HashSpec:           pq.HashStandard,
 		PubKeyBytes:        pq.PublicKeySize,
