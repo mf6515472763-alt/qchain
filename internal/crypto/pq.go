@@ -21,7 +21,8 @@ const (
 
 var (
 	TxContext  = []byte("qchain-tx-v1")
-	BFTContext = []byte("qchain-bft-v1")
+	BFTContext    = []byte("qchain-bft-v1")
+	ActionContext = []byte("qchain-action-v1")
 )
 
 type KeyPair struct {
@@ -108,6 +109,40 @@ func VerifyTx(pubBytes, msg, sig []byte) bool {
 		return false
 	}
 	return mldsa65.Verify(&pk, msg, TxContext, sig)
+}
+
+func DeriveAddressFromPubHex(pubHex string) (string, []byte, error) {
+	raw, err := hex.DecodeString(strings.TrimPrefix(strings.TrimSpace(pubHex), "0x"))
+	if err != nil {
+		return "", nil, errors.New("invalid public key hex")
+	}
+	if len(raw) != mldsa65.PublicKeySize {
+		return "", nil, errors.New("invalid ML-DSA-65 public key length")
+	}
+	var pk mldsa65.PublicKey
+	if err := pk.UnmarshalBinary(raw); err != nil {
+		return "", nil, errors.New("malformed ML-DSA-65 public key")
+	}
+	return DeriveAddress(raw), raw, nil
+}
+
+func SignAction(sk *mldsa65.PrivateKey, msg []byte) ([]byte, error) {
+	sig := make([]byte, mldsa65.SignatureSize)
+	if err := mldsa65.SignTo(sk, msg, ActionContext, false, sig); err != nil {
+		return nil, err
+	}
+	return sig, nil
+}
+
+func VerifyAction(pubBytes, msg, sig []byte) bool {
+	if len(pubBytes) != mldsa65.PublicKeySize || len(sig) != mldsa65.SignatureSize {
+		return false
+	}
+	var pk mldsa65.PublicKey
+	if err := pk.UnmarshalBinary(pubBytes); err != nil {
+		return false
+	}
+	return mldsa65.Verify(&pk, msg, ActionContext, sig)
 }
 
 func VerifyTxParsed(pk *mldsa65.PublicKey, msg, sig []byte) bool {
